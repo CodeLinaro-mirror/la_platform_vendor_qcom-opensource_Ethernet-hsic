@@ -1,39 +1,43 @@
-CURRENT	= $(shell uname -r)
-#OBJS	= usbnet.o
-TARGET	= ntn_usb_class_drv
-ntn_usb_class_drv-objs	= ntn_usb_class_main.o ntn_gmac.o ntn_reg_rw.o ntn_ptp.o
-MDIR	= drivers/net/usb
-KDIR	= /lib/modules/$(CURRENT)/build
-SUBLEVEL= $(shell uname -r | cut -d '.' -f 3 | cut -d '.' -f 1 | cut -d '-' -f 1 | cut -d '_' -f 1)
-USBNET	= $(shell find $(KDIR)/include/linux/usb/* -name usbnet.h)
+export PTPSUPPORT CONFIG_PTPSUPPORT_OBJ NTN_HSIC_CONFIG_PTP
 
-ifneq (,$(filter $(SUBLEVEL),14 15 16 17 18 19 20 21))
-MDIR = drivers/usb/net
+#default values
+PTPSUPPORT=y #ptp is enabled
+
+ifeq ($(RELEASE_PACKAGE),1)
+EXTRA_CFLAGS+=-DRELEASE_PACKAGE
+endif
+LBITS ?= $(shell getconf LONG_BIT)
+ifeq ($(LBITS),64)
+CCFLAGS += -m64
+EXTRA_CFLAGS+=-DSYSTEM_IS_64
+else
+CCFLAGS += -m32
 endif
 
-EXTRA_CFLAGS += -DEXPORT_SYMTAB
-PWD = $(shell pwd)
-DEST = /lib/modules/$(CURRENT)/kernel/$(MDIR)
+ifeq "$(PTPSUPPORT)" "y"
+CONFIG_PTPSUPPORT_OBJ=y
+NTN_HSIC_CONFIG_PTP=-DPTPSUPPORT
+EXTRA_CFLAGS+=-DCONFIG_PTPSUPPORT_OBJ
+else
+CONFIG_PTPSUPPORT_OBJ=y
+endif
 
-obj-m      := $(TARGET).o
 
-default:
-	modprobe usbnet
-	make -C $(KDIR) SUBDIRS=$(PWD) modules
+obj-m := NTN_HSIC.o
 
-$(TARGET).o: $(OBJS)
-	$(LD) $(LD_RFLAG) -r -o $@ $(OBJS)
+NTN_HSIC-y +=	ntn_gmac.o \
+		ntn_reg_rw.o \
+		ntn_usb_class_main.o
 
-install:
-	modprobe usbnet
-	insmod $(TARGET).ko
+NTN_HSIC-$(CONFIG_PTPSUPPORT_OBJ) += ntn_ptp.o
 
-remove:
-	rmmod $(TARGET)
+KERNEL_SRC ?= /lib/modules/$(shell uname -r)/build
+
+all:
+	$(MAKE) -C $(KERNEL_SRC) M=$(shell pwd) modules $(KBUILD_OPTIONS)
+
+modules_install:
+	$(MAKE) -C $(KERNEL_SRC) M=$(shell pwd) modules_install
 
 clean:
-	$(MAKE) -C $(KDIR) SUBDIRS=$(PWD) clean
-
-.PHONY: modules clean
-
--include $(KDIR)/Rules.make
+	$(MAKE) -C $(KERNEL_SRC) M=$(PWD) clean

@@ -52,6 +52,11 @@
 #include <linux/rwlock.h>
 #include <linux/usb/hcd.h>
 #include <linux/ctype.h>
+#include <linux/pinctrl/consumer.h>
+#include <linux/gpio.h>
+#include <linux/of_gpio.h>
+#include <linux/platform_device.h>
+#include <linux/regulator/consumer.h>
 
 #define DRV_VERSION	"1.00.00"
 
@@ -67,9 +72,13 @@ struct ntn_ptp_data ntn_pdata;
 
 #define DEV_MTU_SIZE	512
 
+/*Neutrino Voltage regulator*/
+#define NTN_VREG_HSIC_NAME 	"vdd-ntn-hsic"
+#define NTN_VREG_HSIC_MIN	1800000
+#define NTN_VREG_HSIC_MAX	1800000
 
 static int msg_enable;
-module_param(msg_enable, int, 1);
+module_param(msg_enable, int, 0);
 MODULE_PARM_DESC(msg_enable, "usbnet msg_enable");
 
 static int cfg;
@@ -84,6 +93,14 @@ struct api_context{
 	int	status;
 };
 
+struct ntn_hsic_plt_data {
+	struct list_head node;
+	struct platform_device *pldev;
+	struct regulator *ntn_reg_hsic;
+};
+
+struct list_head ntn_hsic_plt_data_list;
+
 #ifndef NTN_DRV_TEST_LOOPBACK
 static struct timer_list synopGMAC_cable_unplug_timer;
 #endif
@@ -96,14 +113,78 @@ unsigned int phy_loopback_mode;
 
 struct ntn_data *pdata_phc;
 
-static int neutrino_rx_submit_fixup (struct usbnet *dev, struct urb *urb, gfp_t flags);
-static int neutrino_rx_submit_fixup_avb (struct usbnet *dev, struct urb *urb, gfp_t flags);
-static int neutrino_rx_submit_fixup_av_ctrl (struct usbnet *dev, struct urb *urb, gfp_t flags);
-static void neutrino_rx_complete_fixup (struct urb *urb);
-static void neutrino_rx_complete_fixup_avb(struct urb *urb);
-static void neutrino_rx_complete_fixup_av_ctrl(struct urb *urb);
+static int setup_regulator_common(struct device *dev, const char *name_supply,
+				  const char *name, struct regulator **vreg,
+				  int min_uV, int max_uV)
+{
+	int ret = 0;
+
+	if (of_get_property(dev->of_node, name_supply, NULL)) {
+		*vreg = regulator_get(dev, name);
+		if (IS_ERR(*vreg)) {
+			ret = PTR_ERR(*vreg);
+			if (ret == -EPROBE_DEFER) {
+				printk("%s: %s probe deferred!\n", __func__,
+					 name);
+				return -EPROBE_DEFER;
+			}else{
+				printk("%s: Get %s failed!\n", __func__,
+				        name);
+			return -1;
+			}
+		} else {
+			ret = regulator_set_voltage(*vreg, min_uV, max_uV);
+				if (ret) {
+					printk("%s: Set %s failed!\n", 
+							__func__, name);
+					return -1;
+				}
+				else {
+					ret = regulator_enable(*vreg);
+					if (ret) {
+						printk("%s: Enable %s failed!\n",
+								 __func__, name);
+						return -1;
+				}
+			}
+		}
+	} else {
+		printk("%s: power supply %s not found!\n", __func__, name);
+	}
+
+	return 0;
+}
+
+static void neu_hsic_free_regs(struct ntn_hsic_plt_data *plt_data)
+{
+	if (plt_data->ntn_reg_hsic)
+		regulator_put(plt_data->ntn_reg_hsic);
+}
 
 
+/*!
+* \brief Initialize and turn on regulators
+*
+* \details Parse the device tree for regulator nodes and
+* turn them on. Missing nodes are non fatal.
+*
+* \param[in] dev - struct device from PCI device
+*
+* \return 0 on success. Negative error code on failure
+*/
+static int neutrino_init_regulators(struct device *dev, struct ntn_hsic_plt_data *plt_data)
+{
+	int ret = 0;
+
+	if (!dev)
+		return -EINVAL;
+
+	/* Configure power rails Neutrino*/
+	ret = setup_regulator_common(dev, NTN_VREG_HSIC_NAME"-supply",
+					NTN_VREG_HSIC_NAME,&plt_data->ntn_reg_hsic,
+					NTN_VREG_HSIC_MIN, NTN_VREG_HSIC_MAX);
+	return ret;
+}
 
 /*!
  * \brief This sequence is used to select Tx Scheduling Algorithm for AVB feature for Queue[1 - 7]
@@ -1064,8 +1145,6 @@ static enum skb_state defer_bh(struct usbnet *dev, struct sk_buff *skb,
 	spin_unlock(&list->lock);
 	spin_lock(&dev->done.lock);
 	__skb_queue_tail(&dev->done, skb);
-	if (dev->done.qlen == 1)
-		tasklet_schedule(&dev->bh);
 	spin_unlock_irqrestore(&dev->done.lock, flags);
 	return old_state;
 }
@@ -2050,469 +2129,6 @@ static int neutrino_stop(struct usbnet *dev)
 }
 #endif
 
-static void neutrino_rx_complete_fixup (struct urb *urb)
-{
-	struct sk_buff		*skb = (struct sk_buff *) urb->context;
-	struct skb_data		*entry = (struct skb_data *) skb->cb;
-	struct usbnet		*dev = entry->dev;
-	int			urb_status = urb->status;
-	enum skb_state		state;
-
-	skb_put (skb, urb->actual_length);
-	state = rx_done;
-	entry->urb = NULL;
-	switch (urb_status) {
-		case 0:
-			if (skb->len < dev->net->hard_header_len) {
-				state = rx_cleanup;
-				dev->net->stats.rx_errors++;
-				dev->net->stats.rx_length_errors++;
-				netif_dbg(dev, rx_err, dev->net,
-						"rx length %d\n", skb->len);
-			}
-			break;
-
-			/* stalls need manual reset. this is rare ... except that
-			 * when going through USB 2.0 TTs, unplug appears this way.
-			 * we avoid the highspeed version of the ETIMEDOUT/EILSEQ
-			 * storm, recovering as needed.
-			 */
-		case -EPIPE:
-			dev->net->stats.rx_errors++;
-			usbnet_defer_kevent (dev, EVENT_RX_HALT);
-
-			/* software-driven interface shutdown */
-		case -ECONNRESET:		/* async unlink */
-		case -ESHUTDOWN:		/* hardware gone */
-			netif_dbg(dev, ifdown, dev->net,
-					"rx shutdown, code %d\n", urb_status);
-			goto block;
-
-			/* we get controller i/o faults during khubd disconnect() delays.
-			 * throttle down resubmits, to avoid log floods; just temporarily,
-			 * so we still recover when the fault isn't a khubd delay.
-			 */
-		case -EPROTO:
-		case -ETIME:
-		case -EILSEQ:
-			dev->net->stats.rx_errors++;
-			if (!timer_pending (&dev->delay)) {
-				mod_timer (&dev->delay, jiffies + THROTTLE_JIFFIES);
-				//netif_dbg(dev, link, dev->net,
-				DBGPR("rx throttle %d\n", urb_status);
-			}
-block:
-			state = rx_cleanup;
-			entry->urb = urb;
-			urb = NULL;
-			break;
-
-			/* data overrun ... flush fifo? */
-		case -EOVERFLOW:
-			dev->net->stats.rx_over_errors++;
-
-		default:
-			state = rx_cleanup;
-			dev->net->stats.rx_errors++;
-			netif_dbg(dev, rx_err, dev->net, "rx status %d\n", urb_status);
-			break;
-	}
-
-	state = defer_bh(dev, skb, &dev->rxq, state);
-
-	if (urb) {
-		if (netif_running (dev->net) &&
-				!test_bit (EVENT_RX_HALT, &dev->flags) &&
-				state != unlink_start) {
-			neutrino_rx_submit_fixup (dev, urb, GFP_ATOMIC);
-			usb_mark_last_busy(dev->udev);
-			return;
-		}
-		usb_free_urb (urb);
-	}
-	netif_dbg(dev, rx_err, dev->net, "no read resubmitted\n");
-}
-
-
-static void neutrino_rx_complete_fixup_av_ctrl(struct urb *urb)
-{
-	struct sk_buff		*skb = (struct sk_buff *) urb->context;
-	struct skb_data		*entry = (struct skb_data *) skb->cb;
-	struct usbnet		*dev = entry->dev;
-	int			urb_status = urb->status;
-	enum skb_state		state;
-
-	skb_put (skb, urb->actual_length);
-	state = rx_done;
-	entry->urb = NULL;
-	switch (urb_status) {
-		case 0:
-			if (skb->len < dev->net->hard_header_len) {
-				state = rx_cleanup;
-				dev->net->stats.rx_errors++;
-				dev->net->stats.rx_length_errors++;
-				netif_dbg(dev, rx_err, dev->net,
-						"rx length %d\n", skb->len);
-			}
-			break;
-
-			/* stalls need manual reset. this is rare ... except that
-			 * when going through USB 2.0 TTs, unplug appears this way.
-			 * we avoid the highspeed version of the ETIMEDOUT/EILSEQ
-			 * storm, recovering as needed.
-			 */
-		case -EPIPE:
-			dev->net->stats.rx_errors++;
-			usbnet_defer_kevent (dev, EVENT_RX_HALT);
-
-			/* software-driven interface shutdown */
-		case -ECONNRESET:		/* async unlink */
-		case -ESHUTDOWN:		/* hardware gone */
-			netif_dbg(dev, ifdown, dev->net,
-					"rx shutdown, code %d\n", urb_status);
-			goto block;
-
-			/* we get controller i/o faults during khubd disconnect() delays.
-			 * throttle down resubmits, to avoid log floods; just temporarily,
-			 * so we still recover when the fault isn't a khubd delay.
-			 */
-		case -EPROTO:
-		case -ETIME:
-		case -EILSEQ:
-			dev->net->stats.rx_errors++;
-			if (!timer_pending (&dev->delay)) {
-				mod_timer (&dev->delay, jiffies + THROTTLE_JIFFIES);
-				//netif_dbg(dev, link, dev->net,
-				DBGPR("rx throttle %d\n", urb_status);
-			}
-block:
-			state = rx_cleanup;
-			entry->urb = urb;
-			urb = NULL;
-			break;
-
-			/* data overrun ... flush fifo? */
-		case -EOVERFLOW:
-			dev->net->stats.rx_over_errors++;
-
-		default:
-			state = rx_cleanup;
-			dev->net->stats.rx_errors++;
-			netif_dbg(dev, rx_err, dev->net, "rx status %d\n", urb_status);
-			break;
-	}
-
-	state = defer_bh(dev, skb, &dev->rxq, state);
-
-	if (urb) {
-		if (netif_running (dev->net) &&
-				!test_bit (EVENT_RX_HALT, &dev->flags) &&
-				state != unlink_start) {
-			neutrino_rx_submit_fixup_av_ctrl(dev, urb, GFP_ATOMIC);
-			usb_mark_last_busy(dev->udev);
-			return;
-		}
-		usb_free_urb (urb);
-	}
-	netif_dbg(dev, rx_err, dev->net, "no read resubmitted\n");
-}
-
-
-static void neutrino_rx_complete_fixup_avb(struct urb *urb)
-{
-	struct sk_buff		*skb = (struct sk_buff *) urb->context;
-	struct skb_data		*entry = (struct skb_data *) skb->cb;
-	struct usbnet		*dev = entry->dev;
-	int			urb_status = urb->status;
-	enum skb_state		state;
-
-	skb_put (skb, urb->actual_length);
-	state = rx_done;
-	entry->urb = NULL;
-	switch (urb_status) {
-		case 0:
-			if (skb->len < dev->net->hard_header_len) {
-				state = rx_cleanup;
-				dev->net->stats.rx_errors++;
-				dev->net->stats.rx_length_errors++;
-				netif_dbg(dev, rx_err, dev->net,
-						"rx length %d\n", skb->len);
-			}
-			break;
-
-			/* stalls need manual reset. this is rare ... except that
-			 * when going through USB 2.0 TTs, unplug appears this way.
-			 * we avoid the highspeed version of the ETIMEDOUT/EILSEQ
-			 * storm, recovering as needed.
-			 */
-		case -EPIPE:
-			dev->net->stats.rx_errors++;
-			usbnet_defer_kevent (dev, EVENT_RX_HALT);
-
-			/* software-driven interface shutdown */
-		case -ECONNRESET:		/* async unlink */
-		case -ESHUTDOWN:		/* hardware gone */
-			netif_dbg(dev, ifdown, dev->net,
-					"rx shutdown, code %d\n", urb_status);
-			goto block;
-
-			/* we get controller i/o faults during khubd disconnect() delays.
-			 * throttle down resubmits, to avoid log floods; just temporarily,
-			 * so we still recover when the fault isn't a khubd delay.
-			 */
-		case -EPROTO:
-		case -ETIME:
-		case -EILSEQ:
-			dev->net->stats.rx_errors++;
-			if (!timer_pending (&dev->delay)) {
-				mod_timer (&dev->delay, jiffies + THROTTLE_JIFFIES);
-				//netif_dbg(dev, link, dev->net,
-				DBGPR("rx throttle %d\n", urb_status);
-			}
-block:
-			state = rx_cleanup;
-			entry->urb = urb;
-			urb = NULL;
-			break;
-
-			/* data overrun ... flush fifo? */
-		case -EOVERFLOW:
-			dev->net->stats.rx_over_errors++;
-
-		default:
-			state = rx_cleanup;
-			dev->net->stats.rx_errors++;
-			netif_dbg(dev, rx_err, dev->net, "rx status %d\n", urb_status);
-			break;
-	}
-
-	state = defer_bh(dev, skb, &dev->rxq, state);
-
-	if (urb) {
-		if (netif_running (dev->net) &&
-				!test_bit (EVENT_RX_HALT, &dev->flags) &&
-				state != unlink_start) {
-			neutrino_rx_submit_fixup_avb(dev, urb, GFP_ATOMIC);
-			usb_mark_last_busy(dev->udev);
-			return;
-		}
-		usb_free_urb (urb);
-	}
-	netif_dbg(dev, rx_err, dev->net, "no read resubmitted\n");
-}
-
-
-static int neutrino_rx_submit_fixup (struct usbnet *dev, struct urb *urb, gfp_t flags)
-{
-	struct sk_buff		*skb;
-	struct skb_data		*entry;
-	int			retval = 0;
-	unsigned long		lockflags;
-	size_t			size = dev->rx_urb_size;
-	struct ntn_data *priv = NULL;
-
-	/* get usbnet private structure */
-	priv = (struct ntn_data *)dev->data[0];
-
-	skb = __netdev_alloc_skb_ip_align(dev->net, size, flags);
-	if (!skb) {
-		netif_dbg(dev, rx_err, dev->net, "no rx skb\n");
-		usbnet_defer_kevent (dev, EVENT_RX_MEMORY);
-		usb_free_urb (urb);
-		return -ENOMEM;
-	}
-
-	entry = (struct skb_data *) skb->cb;
-	entry->urb = urb;
-	entry->dev = dev;
-	entry->length = 0;
-
-	/* Provide avb_rx_complete as callback function to be called when data is received on AVB IN endpoint (EP2) */
-	usb_fill_bulk_urb (urb, dev->udev, priv->gptp_in,
-			skb->data, size, neutrino_rx_complete_fixup, skb);
-
-
-	spin_lock_irqsave (&dev->rxq.lock, lockflags);
-
-	if (netif_running (dev->net) &&
-			netif_device_present (dev->net) &&
-			!test_bit (EVENT_RX_HALT, &dev->flags) &&
-			!test_bit (EVENT_DEV_ASLEEP, &dev->flags)) {
-		switch (retval = usb_submit_urb (urb, GFP_ATOMIC)) {
-			case -EPIPE:
-				usbnet_defer_kevent (dev, EVENT_RX_HALT);
-				break;
-			case -ENOMEM:
-				usbnet_defer_kevent (dev, EVENT_RX_MEMORY);
-				break;
-			case -ENODEV:
-				netif_dbg(dev, ifdown, dev->net, "device gone\n");
-				netif_device_detach (dev->net);
-				break;
-			case -EHOSTUNREACH:
-				retval = -ENOLINK;
-				break;
-			default:
-				netif_dbg(dev, rx_err, dev->net,
-						"rx submit, %d\n", retval);
-				tasklet_schedule (&dev->bh);
-				break;
-			case 0:
-				__usbnet_queue_skb(&dev->rxq, skb, rx_start);
-		}
-	} else {
-		netif_dbg(dev, ifdown, dev->net, "rx: stopped\n");
-		retval = -ENOLINK;
-	}
-	spin_unlock_irqrestore (&dev->rxq.lock, lockflags);
-	if (retval) {
-		dev_kfree_skb_any (skb);
-		usb_free_urb (urb);
-	}
-	return retval;
-}
-
-
-static int neutrino_rx_submit_fixup_av_ctrl(struct usbnet *dev, struct urb *urb, gfp_t flags)
-{
-	struct sk_buff		*skb;
-	struct skb_data		*entry;
-	int			retval = 0;
-	unsigned long		lockflags;
-	size_t			size = dev->rx_urb_size;
-	struct ntn_data *priv = NULL;
-
-	/* get usbnet private structure */
-	priv = (struct ntn_data *)dev->data[0];
-
-	skb = __netdev_alloc_skb_ip_align(dev->net, size, flags);
-	if (!skb) {
-		netif_dbg(dev, rx_err, dev->net, "no rx skb\n");
-		usbnet_defer_kevent (dev, EVENT_RX_MEMORY);
-		usb_free_urb (urb);
-		return -ENOMEM;
-	}
-
-	entry = (struct skb_data *) skb->cb;
-	entry->urb = urb;
-	entry->dev = dev;
-	entry->length = 0;
-
-	/* Provide av_ctrl_rx_complete as callback function to be called when data is received on AV Control IN endpoint (EP7) */
-	usb_fill_bulk_urb (urb, dev->udev, priv->avb_control,
-			skb->data, size, neutrino_rx_complete_fixup_av_ctrl, skb);
-
-
-	spin_lock_irqsave (&dev->rxq.lock, lockflags);
-
-	if (netif_running (dev->net) &&
-			netif_device_present (dev->net) &&
-			!test_bit (EVENT_RX_HALT, &dev->flags) &&
-			!test_bit (EVENT_DEV_ASLEEP, &dev->flags)) {
-		switch (retval = usb_submit_urb (urb, GFP_ATOMIC)) {
-			case -EPIPE:
-				usbnet_defer_kevent (dev, EVENT_RX_HALT);
-				break;
-			case -ENOMEM:
-				usbnet_defer_kevent (dev, EVENT_RX_MEMORY);
-				break;
-			case -ENODEV:
-				netif_dbg(dev, ifdown, dev->net, "device gone\n");
-				netif_device_detach (dev->net);
-				break;
-			case -EHOSTUNREACH:
-				retval = -ENOLINK;
-				break;
-			default:
-				netif_dbg(dev, rx_err, dev->net,
-						"rx submit, %d\n", retval);
-				tasklet_schedule (&dev->bh);
-				break;
-			case 0:
-				__usbnet_queue_skb(&dev->rxq, skb, rx_start);
-		}
-	} else {
-		netif_dbg(dev, ifdown, dev->net, "rx: stopped\n");
-		retval = -ENOLINK;
-	}
-	spin_unlock_irqrestore (&dev->rxq.lock, lockflags);
-	if (retval) {
-		dev_kfree_skb_any (skb);
-		usb_free_urb (urb);
-	}
-	return retval;
-}
-
-static int neutrino_rx_submit_fixup_avb(struct usbnet *dev, struct urb *urb, gfp_t flags)
-{
-	struct sk_buff		*skb;
-	struct skb_data		*entry;
-	int			retval = 0;
-	unsigned long		lockflags;
-	size_t			size = dev->rx_urb_size;
-	struct ntn_data *priv = NULL;
-
-	/* get usbnet private structure */
-	priv = (struct ntn_data *)dev->data[0];
-
-	skb = __netdev_alloc_skb_ip_align(dev->net, size, flags);
-	if (!skb) {
-		netif_dbg(dev, rx_err, dev->net, "no rx skb\n");
-		usbnet_defer_kevent (dev, EVENT_RX_MEMORY);
-		usb_free_urb (urb);
-		return -ENOMEM;
-	}
-
-	entry = (struct skb_data *) skb->cb;
-	entry->urb = urb;
-	entry->dev = dev;
-	entry->length = 0;
-
-	/* Provide avb_rx_complete as callback function to be called when data is received on AVB IN endpoint (EP2) */
-	usb_fill_bulk_urb (urb, dev->udev, priv->avb_in,
-			skb->data, size, neutrino_rx_complete_fixup_avb, skb);
-
-
-	spin_lock_irqsave (&dev->rxq.lock, lockflags);
-
-	if (netif_running (dev->net) &&
-			netif_device_present (dev->net) &&
-			!test_bit (EVENT_RX_HALT, &dev->flags) &&
-			!test_bit (EVENT_DEV_ASLEEP, &dev->flags)) {
-		switch (retval = usb_submit_urb (urb, GFP_ATOMIC)) {
-			case -EPIPE:
-				usbnet_defer_kevent (dev, EVENT_RX_HALT);
-				break;
-			case -ENOMEM:
-				usbnet_defer_kevent (dev, EVENT_RX_MEMORY);
-				break;
-			case -ENODEV:
-				netif_dbg(dev, ifdown, dev->net, "device gone\n");
-				netif_device_detach (dev->net);
-				break;
-			case -EHOSTUNREACH:
-				retval = -ENOLINK;
-				break;
-			default:
-				netif_dbg(dev, rx_err, dev->net,
-						"rx submit, %d\n", retval);
-				tasklet_schedule (&dev->bh);
-				break;
-			case 0:
-				__usbnet_queue_skb(&dev->rxq, skb, rx_start);
-		}
-	} else {
-		netif_dbg(dev, ifdown, dev->net, "rx: stopped\n");
-		retval = -ENOLINK;
-	}
-	spin_unlock_irqrestore (&dev->rxq.lock, lockflags);
-	if (retval) {
-		dev_kfree_skb_any (skb);
-		usb_free_urb (urb);
-	}
-	return retval;
-}
-
 
 static const struct driver_info neutrino_info = {
 	.description = "Neutrino USB HSIC to Ethernet AVB & legacy Ethernet Bridge Chip",
@@ -2527,9 +2143,6 @@ static const struct driver_info neutrino_info = {
 	.flags = FLAG_ETHER | FLAG_FRAMING_AX,
 	.rx_fixup = neutrino_rx_fixup,
 	.tx_fixup = neutrino_tx_fixup,
-	.rx_submit_fixup = neutrino_rx_submit_fixup,
-	.rx_submit_fixup_avb = neutrino_rx_submit_fixup_avb,
-	.rx_submit_fixup_av_ctrl = neutrino_rx_submit_fixup_av_ctrl,
 };
 
 static const struct usb_device_id	products[] = {
@@ -2551,10 +2164,81 @@ static struct usb_driver neutrino_driver = {
 	.disconnect =	usbnet_disconnect,
 };
 
+static int neu_hsic_probe(struct platform_device *pdev)
+{
+	int ret = 0;
+	struct device *dev = &pdev->dev;
+	struct ntn_hsic_plt_data *plt_data;
+
+	plt_data = devm_kzalloc(&pdev->dev, sizeof(*plt_data), GFP_KERNEL);
+	if (!plt_data){
+		printk("%s: Failed devm_kzalloc\n", __func__);
+		return -ENOMEM;
+	}
+
+	plt_data->pldev = pdev;
+
+	/* Neutrino board init */
+	ret = neutrino_init_regulators(dev, plt_data);
+	if (ret) {
+		printk("%s: Failed to init regulators\n", __func__);
+		goto neu_err_hsic_probe;
+	}
+
+	if (ret == 0) {
+		/* register Ethernet modules */
+		list_add_tail(&plt_data->node, &ntn_hsic_plt_data_list);
+		ret = usb_register(&neutrino_driver);
+	}
+	return ret;
+
+	neu_err_hsic_probe:
+	neu_hsic_free_regs(plt_data);
+	devm_kfree(&pdev->dev, plt_data);
+	dev_info(dev, "probe failed");
+	return ret;
+}
+
+
+static int neu_hsic_remove(struct platform_device *pdev)
+{
+	int ret = 0;
+	struct ntn_hsic_plt_data *plt_data;
+
+	list_for_each_entry(plt_data, &ntn_hsic_plt_data_list, node) {
+		if (plt_data->pldev == pdev){
+			neu_hsic_free_regs(plt_data);
+			devm_kfree(&pdev->dev, plt_data);
+		}
+	}
+
+	return ret;
+}
+
+static struct of_device_id neu_hsic_match[] = {
+	{	.compatible = "qcom,ntn_hsic",
+	},
+	{}
+};
+
+static struct platform_driver neutrino_hsic_driver = {
+	.probe	= neu_hsic_probe,
+	.remove	= neu_hsic_remove,
+	.driver	= {
+		.name		= "ntn_hsic",
+		.owner		= THIS_MODULE,
+		.of_match_table	= neu_hsic_match,
+	},
+};
+
+
 
 static int __init neutrino_init(void)
 {
-	return usb_register(&neutrino_driver);
+	int ret = 0;
+	INIT_LIST_HEAD(&ntn_hsic_plt_data_list);
+	ret = platform_driver_register(&neutrino_hsic_driver);
+	return ret;
 }
 module_init(neutrino_init);
 
