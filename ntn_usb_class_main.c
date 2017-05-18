@@ -97,6 +97,7 @@ struct ntn_hsic_plt_data {
 	struct list_head node;
 	struct platform_device *pldev;
 	struct regulator *ntn_reg_hsic;
+	unsigned int ntn_phy_id;
 };
 
 struct list_head ntn_hsic_plt_data_list;
@@ -161,6 +162,30 @@ static void neu_hsic_free_regs(struct ntn_hsic_plt_data *plt_data)
 		regulator_put(plt_data->ntn_reg_hsic);
 }
 
+/*!
+* \brief Initialize PHY ID
+*
+* \details Parse the device tree for PHY ID node
+* and assign value in HSIC platform data structure
+*
+* \param[in] dev - struct device from platform_device
+* \param[in] plt_data - struct ntn_hsic_plt_data from HSIC device
+* \return 0 on success. Negative error code on failure
+*/
+static neutrino_init_phy(struct device *dev, struct ntn_hsic_plt_data *plt_data)
+{
+	int ret = 0;
+
+	if(!dev)
+		return -EINVAL;
+
+	ret = of_property_read_u32(dev->of_node, "ntn-phy-id", &plt_data->ntn_phy_id);
+	if(ret){
+		printk("%s: Failed to find ntn-phy-id value", __func__);
+	}
+
+	return ret;
+}
 
 /*!
 * \brief Initialize and turn on regulators
@@ -1169,20 +1194,27 @@ static void synopGMAC_linux_cable_unplug_function(void)
 	struct usbnet *dev = (struct usbnet *)synopGMAC_cable_unplug_timer.data;
 	struct ntn_data *priv = (struct ntn_data *)dev->data[0]; 
 	int new_state = 0;
+	u32 phy_id = priv->phy_id;
 
-	status = synopGMAC_read_phy_reg(dev, priv->phy_id, PHY_SPECIFIC_STATUS_REG, &data);
+	if(0 != synopGMAC_read_phy_reg(dev, phy_id, PHY_CTRL_STATUS_REG, &data)){
+		printk("%s: Error while reading Phy control status register \n",__func__);
+	}
 
 	/* Get New Phy duplex mode */
-	new_duplex = (data & Mii_phy_status_full_duplex) ? FULLDUPLEX:HALFDUPLEX;
+	new_duplex = (data & Mii_ctrl_phy_status_duplex) ? FULLDUPLEX:HALFDUPLEX;
 
 	/* Get New Phy speed */
-	if(data & Mii_phy_status_speed_1000)
+	if(data & Mii_ctrl_phy_status_speed_1000)
 		new_speed = SPEED_1000;
-	else if(data & Mii_phy_status_speed_100)
+	else if(data & Mii_ctrl_phy_status_speed_100)
 		new_speed = SPEED_100;
 	else
 		new_speed = SPEED_10;
 	
+
+	if(0 != synopGMAC_read_phy_reg(dev, phy_id, PHY_STATUS_REG, &data)){
+		printk("%s: Error while reading Phy status register \n",__func__);
+	}
 	/* Get new link status */
 	new_linkstate = (data & Mii_phy_status_link_up) ? LINKUP : LINKDOWN;
 
@@ -1700,6 +1732,7 @@ static int neutrino_bind(struct usbnet *dev, struct usb_interface *intf)
 	struct timespec now;	
 	u64 temp1 = 0,temp2 = 0,diff = 0;
 	u8 mac_addr0[6] = DEFAULT_MAC_ADDRESS;
+	struct ntn_hsic_plt_data *plt_data = NULL;
 
 	ntn_pdata.dev = dev;
 	dev->data[0] = (unsigned long)kzalloc(sizeof(struct ntn_data), GFP_KERNEL);
@@ -1761,17 +1794,17 @@ static int neutrino_bind(struct usbnet *dev, struct usb_interface *intf)
 	/*Check for Phy initialization*/
 	synopGMAC_set_mdc_clk_div(dev, GmiiCsrClk1);
 
-
+	list_for_each_entry(plt_data, &ntn_hsic_plt_data_list, node){
+		priv->phy_id = plt_data->ntn_phy_id;
+	}
 	/* Initialize MII structure */
 	dev->mii.dev = dev->net;
 	dev->mii.mdio_read = neutrino_mdio_read;
 	dev->mii.mdio_write = neutrino_mdio_write;
 	dev->mii.phy_id_mask = 0xff;                    
 	dev->mii.reg_num_mask = 0xff;
-	dev->mii.phy_id = 0x01;          
+	dev->mii.phy_id = priv->phy_id;
 	dev->mii.supports_gmii = 1;
-
-	priv->phy_id = 0x01;
 
 	ret = synopGMAC_check_phy_init(dev,0);
 
@@ -2185,6 +2218,13 @@ static int neu_hsic_probe(struct platform_device *pdev)
 		goto neu_err_hsic_probe;
 	}
 
+	/*Neutrino PHY init*/
+	ret = neutrino_init_phy(dev, plt_data);
+	if(ret) {
+		printk("%s: Failed to init phy\n", __func__);
+		goto neu_err_hsic_probe;
+	}
+
 	if (ret == 0) {
 		/* register Ethernet modules */
 		list_add_tail(&plt_data->node, &ntn_hsic_plt_data_list);
@@ -2216,7 +2256,7 @@ static int neu_hsic_remove(struct platform_device *pdev)
 }
 
 static struct of_device_id neu_hsic_match[] = {
-	{	.compatible = "qcom,ntn_hsic",
+	{	.compatible = "qcom,ntn-hsic",
 	},
 	{}
 };
@@ -2225,7 +2265,7 @@ static struct platform_driver neutrino_hsic_driver = {
 	.probe	= neu_hsic_probe,
 	.remove	= neu_hsic_remove,
 	.driver	= {
-		.name		= "ntn_hsic",
+		.name		= "ntn-hsic",
 		.owner		= THIS_MODULE,
 		.of_match_table	= neu_hsic_match,
 	},

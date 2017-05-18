@@ -41333,6 +41333,7 @@ enum MiiRegisters
         PHY_EXT_PHY_SPC_CTRL2     = 0x001a,             /*Extended Phy specific control 2*/
         PHY_EXT_PHY_SPC_STATUS    = 0x001b,             /*Extended Phy specific status*/
         PHY_CBL_DIAG_REG            = 0x001c,           /*Cable diagnostic registers*/
+        PHY_CTRL_STATUS_REG       = 0x001f,            /*Control status register*/
 };
 
 
@@ -41407,6 +41408,15 @@ enum Mii_Phy_Status
         Mii_phy_status_half_duplex      = 0x0000,
 
         Mii_phy_status_link_up          = 0x0004,
+};
+
+enum Mii_Ctrl_Phy_Status
+{
+	Mii_ctrl_phy_status_speed_1000 = 0x0040,
+	Mii_ctrl_phy_status_speed_100 = 0x0020,
+	Mii_ctrl_phy_status_speed_10 = 0x0010,
+
+	Mii_ctrl_phy_status_duplex = 0x0008,
 };
 
 
