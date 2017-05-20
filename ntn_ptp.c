@@ -648,6 +648,13 @@ int ntn_ptp_rx_hwtstamp(struct usbnet *dev,
 
                 else if(vend_sub_type ==  0x00)
                 {
+			/* In case that the first packet is an OUI... */
+			if (prev_skb_rx == NULL)
+			{
+				dev_kfree_skb_any(skb);
+				return 1;
+			}
+
                         prev_skb_rx->len = len;
                         len = prev_skb_rx->len - skb->len;
 
@@ -917,11 +924,11 @@ int ntn_ptp_init(struct ntn_data *pdata)
         pdata->ptp_clock = ptp_clock_register(&pdata->ptp_clock_ops, &pdata->udev->intf->dev);
 
         if (IS_ERR(pdata->ptp_clock)) {
-                pdata->ptp_clock = NULL;
-                printk(KERN_ALERT "ptp_clock_register() failed\n");
-        } else
-                DBGPR(KERN_ALERT "Added PTP HW clock successfully\n");
-
+		pdata->ptp_clock = NULL;
+		printk(KERN_ALERT "ptp_clock_register() failed\n");
+	} else {
+		printk(KERN_ALERT "Added PTP HW clock successfully\n");
+	}
 
         return ret;
 
@@ -962,5 +969,4 @@ int ntn_phc_index(struct ntn_data *pdata)
     else
 	return 0;
 }
-
 

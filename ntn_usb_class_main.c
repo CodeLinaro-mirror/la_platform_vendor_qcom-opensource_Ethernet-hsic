@@ -58,19 +58,14 @@
 #include <linux/platform_device.h>
 #include <linux/regulator/consumer.h>
 
+#include "ntn_usbnet.c"
+
 #define DRV_VERSION	"1.00.00"
+#define RX_URB_SIZE (1024 * 4)
 
 int32_t nic_speed;
 
 struct ntn_ptp_data ntn_pdata;
-
-#define THROTTLE_JIFFIES    (HZ/8)
-#define MIN(a,b) (((a) <= (b)) ? (a) : (b))
-#define MAX_PKT_SIZE 1024
-
-#define RX_URB_SIZE (1024 * 20) 
-
-#define DEV_MTU_SIZE	512
 
 /*Neutrino Voltage regulator*/
 #define NTN_VREG_HSIC_NAME 	"vdd-ntn-hsic"
@@ -1116,39 +1111,6 @@ static int DWC_ETH_QOS_get_ts_info(struct net_device *dev,
 }
 
 
-/* The caller must hold list->lock */
-static void __usbnet_queue_skb(struct sk_buff_head *list,
-		struct sk_buff *newsk, enum skb_state state)
-{
-	struct skb_data *entry = (struct skb_data *) newsk->cb;
-
-	__skb_queue_tail(list, newsk);
-	entry->state = state;
-}
-
-/*-------------------------------------------------------------------------*/
-
-/* some LK 2.4 HCDs oopsed if we freed or resubmitted urbs from
- * completion callbacks.  2.5 should have fixed those bugs...
- */
-static enum skb_state defer_bh(struct usbnet *dev, struct sk_buff *skb,
-		struct sk_buff_head *list, enum skb_state state)
-{
-	unsigned long		flags;
-	enum skb_state 		old_state;
-	struct skb_data *entry = (struct skb_data *) skb->cb;
-
-	spin_lock_irqsave(&list->lock, flags);
-	old_state = entry->state;
-	entry->state = state;
-	__skb_unlink(skb, list);
-	spin_unlock(&list->lock);
-	spin_lock(&dev->done.lock);
-	__skb_queue_tail(&dev->done, skb);
-	spin_unlock_irqrestore(&dev->done.lock, flags);
-	return old_state;
-}
-
 #ifndef NTN_DRV_TEST_LOOPBACK
 /**
  * Function used to detect the cable plugging and unplugging.
@@ -1685,7 +1647,6 @@ static const struct net_device_ops neutrino_netdev_ops = {
 #endif
 
 
-
 static int neutrino_bind(struct usbnet *dev, struct usb_interface *intf)
 {
 	int ret;
@@ -1808,6 +1769,7 @@ static int neutrino_bind(struct usbnet *dev, struct usb_interface *intf)
 		schedule_delayed_work(&task, msecs_to_jiffies(NTN_PHY_DETECT_INTERVAL));
 #endif
 	dev->rx_urb_size = RX_URB_SIZE;
+	dev->net->flags |= IFF_ALLMULTI;
 
 #if 1
 #if LINUX_VERSION_CODE < KERNEL_VERSION(2, 6, 30)
@@ -1893,18 +1855,17 @@ static void neutrino_unbind(struct usbnet *dev, struct usb_interface *intf)
 {
         struct ntn_data *priv = NULL;
 
+	synopGMAC_rx_disable(dev);
+	synopGMAC_tx_disable(dev);
 
-	dev->data[0] = (unsigned long)kzalloc(sizeof(struct ntn_data), GFP_KERNEL);
 
 	priv = (struct ntn_data *)dev->data[0];
 	if(!priv)
 	{
-		printk("Unable to allocate struct ntn_data\n");
-		//return -ENOMEM;
+		printk(KERN_ALERT "Unable to remove ptp_clock\n");
+		return;
 	}
 
-	//memset(priv, 0, sizeof(*priv));
-        
 	ntn_ptp_remove(priv);
 	usb_deregister_dev(intf, &class);
 
@@ -1919,7 +1880,7 @@ static int neutrino_rx_fixup(struct usbnet *dev, struct sk_buff *skb)
 #endif
 	u16 eth_type;
 	u8 sub_type = 0;
-	u32 *data_ptr;
+	u32 *data_ptr = NULL;
 
         data_ptr = (u32 *)skb->data;
         eth_type = *((u16 *)data_ptr + 6);
@@ -2158,10 +2119,10 @@ MODULE_DEVICE_TABLE(usb, products);
 static struct usb_driver neutrino_driver = {
 	.name =		"neutrino",
 	.id_table =	products,
-	.probe =	usbnet_probe,
+	.probe =	ntn_usbnet_probe,
 	.suspend =	neutrino_suspend,
 	.resume =	neutrino_resume,
-	.disconnect =	usbnet_disconnect,
+	.disconnect =	ntn_usbnet_disconnect,
 };
 
 static int neu_hsic_probe(struct platform_device *pdev)

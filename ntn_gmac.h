@@ -41642,7 +41642,8 @@ void synopGMAC_pmt_unicast_enable(struct usbnet *dev);
 bool synopGMAC_is_magic_packet_received(struct usbnet *dev);
 bool synopGMAC_is_wakeup_frame_received(struct usbnet *dev);
 void synopGMAC_write_wakeup_frame_register(struct usbnet *dev, u32 * filter_contents);
-
-
-
+void synopGMAC_rx_enable(struct usbnet *dev);
+void synopGMAC_tx_enable(struct usbnet *dev);
+void synopGMAC_rx_disable(struct usbnet *dev);
+void synopGMAC_tx_disable(struct usbnet *dev);
 
