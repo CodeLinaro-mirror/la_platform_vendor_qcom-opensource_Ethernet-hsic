@@ -41436,7 +41436,7 @@ enum ntnWrapperRegisters
         VendSpecfSrcAddrL   =   0x30D8,
         VendSpecfDestAddrH  =   0x30D4,
         VendSpecfDestAddrL  =   0x30D0,
-        EVBTimeOff8         =   0x0340,
+	EVBTimeOff8         =   0x3040,
         NtnCntrInit         =   0x30E8,
         NtnCntrUpdate       =   0x30EC,
 };

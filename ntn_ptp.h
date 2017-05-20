@@ -75,6 +75,7 @@ struct ntn_ptp_data
     struct usbnet *dev;
 }__attribute__ ((packed));
 
+extern struct ntn_ptp_data ntn_pdata;
 
 void ntn_ptp_tx_work(struct work_struct *work);
 int ntn_ptp_tx_hwtstamp(struct usbnet *dev,struct sk_buff *skb);
