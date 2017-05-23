@@ -41446,7 +41446,7 @@ enum ntnWrapperRegisters
         VendSpecfSrcAddrL   =   0x30D8,
         VendSpecfDestAddrH  =   0x30D4,
         VendSpecfDestAddrL  =   0x30D0,
-        EVBTimeOff8         =   0x0340,
+	EVBTimeOff8         =   0x3040,
         NtnCntrInit         =   0x30E8,
         NtnCntrUpdate       =   0x30EC,
 };
@@ -41652,7 +41652,8 @@ void synopGMAC_pmt_unicast_enable(struct usbnet *dev);
 bool synopGMAC_is_magic_packet_received(struct usbnet *dev);
 bool synopGMAC_is_wakeup_frame_received(struct usbnet *dev);
 void synopGMAC_write_wakeup_frame_register(struct usbnet *dev, u32 * filter_contents);
-
-
-
+void synopGMAC_rx_enable(struct usbnet *dev);
+void synopGMAC_tx_enable(struct usbnet *dev);
+void synopGMAC_rx_disable(struct usbnet *dev);
+void synopGMAC_tx_disable(struct usbnet *dev);
 

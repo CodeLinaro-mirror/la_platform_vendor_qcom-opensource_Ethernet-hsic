@@ -58,19 +58,14 @@
 #include <linux/platform_device.h>
 #include <linux/regulator/consumer.h>
 
+#include "ntn_usbnet.c"
+
 #define DRV_VERSION	"1.00.00"
+#define RX_URB_SIZE (1024 * 4)
 
 int32_t nic_speed;
 
 struct ntn_ptp_data ntn_pdata;
-
-#define THROTTLE_JIFFIES    (HZ/8)
-#define MIN(a,b) (((a) <= (b)) ? (a) : (b))
-#define MAX_PKT_SIZE 1024
-
-#define RX_URB_SIZE (1024 * 20) 
-
-#define DEV_MTU_SIZE	512
 
 /*Neutrino Voltage regulator*/
 #define NTN_VREG_HSIC_NAME 	"vdd-ntn-hsic"
@@ -312,7 +307,7 @@ static int config_low_credit(u32 chInx,
                         u32 lowCredit)
 {
         int lowCredit_neg = lowCredit;
-        DBGPR(KERN_CRIT "lowCreidt = %08x lowCredit_neg:%08x\n",
+        DBGPR("lowCreidt = %08x lowCredit_neg:%08x\n",
                         lowCredit, lowCredit_neg);
         MTL_QLCR_LC_UdfWr(chInx, lowCredit_neg);
 
@@ -336,7 +331,7 @@ static int config_low_credit(u32 chInx,
 static int config_high_credit(u32 chInx,
                            u32 hiCredit)
 {
-   DBGPR(KERN_CRIT "hiCreidt = %08x \n",hiCredit);
+  DBGPR("hiCreidt = %08x\n", hiCredit);
 
   MTL_QHCR_HC_UdfWr(chInx, hiCredit);
 
@@ -471,7 +466,7 @@ static int DWC_ETH_QOS_program_avb_algorithm(struct ifr_data_struct *req)
         struct DWC_ETH_QOS_avb_algorithm l_avb_struct, *u_avb_struct =
                 (struct DWC_ETH_QOS_avb_algorithm *)req->ptr;
 
-//        DBGPR("-->DWC_ETH_QOS_program_avb_algorithm\n");
+	DBGPR("-->DWC_ETH_QOS_program_avb_algorithm\n");
 
         if(copy_from_user(&l_avb_struct, u_avb_struct,
                                 sizeof(struct DWC_ETH_QOS_avb_algorithm)))
@@ -481,11 +476,20 @@ static int DWC_ETH_QOS_program_avb_algorithm(struct ifr_data_struct *req)
                 (u32)l_avb_struct.op_mode);
         set_avb_algorithm(l_avb_struct.chInx, l_avb_struct.algorithm);
         config_credit_control(l_avb_struct.chInx, l_avb_struct.cc);
-        config_send_slope(l_avb_struct.chInx, l_avb_struct.send_slope);
-        config_idle_slope(l_avb_struct.chInx, l_avb_struct.idle_slope);
-        config_high_credit(l_avb_struct.chInx, l_avb_struct.hi_credit);
-        config_low_credit(l_avb_struct.chInx, l_avb_struct.low_credit);
 
+	if (1000 == nic_speed) {
+		config_send_slope(l_avb_struct.chInx, l_avb_struct.speed1000params.send_slope);
+		config_idle_slope(l_avb_struct.chInx, l_avb_struct.speed1000params.idle_slope);
+		config_high_credit(l_avb_struct.chInx, l_avb_struct.speed1000params.hi_credit);
+		config_low_credit(l_avb_struct.chInx, l_avb_struct.speed1000params.low_credit);
+	} else {
+		config_send_slope(l_avb_struct.chInx, l_avb_struct.speed100params.send_slope);
+		config_idle_slope(l_avb_struct.chInx, l_avb_struct.speed100params.idle_slope);
+		config_high_credit(l_avb_struct.chInx, l_avb_struct.speed100params.hi_credit);
+		config_low_credit(l_avb_struct.chInx, l_avb_struct.speed100params.low_credit);
+	}
+	DBGPR("Setting CBS for speed %d, class %s\n",
+		nic_speed, l_avb_struct.chInx == 1 ? "A" : "B");
         return Y_SUCCESS;
 }
 
@@ -1063,8 +1067,11 @@ static int DWC_ETH_QOS_handle_prv_ioctl(struct net_device *net, struct ifr_data_
                                 chInx, NTN_QUEUE_CNT);
                 ret = DWC_ETH_QOS_NO_HW_SUPPORT;
 		req->connected_speed = nic_speed;
+		DBGPR("%s nic speed %x\n", __func__, req->connected_speed);
                 return ret;
         }
+
+	DBGPR("%s cmd %x\n", __func__, req->cmd);
 
         switch (req->cmd) {
         case DWC_ETH_QOS_AVB_ALGORITHM:
@@ -1117,6 +1124,8 @@ static int DWC_ETH_QOS_handle_prv_ioctl(struct net_device *net, struct ifr_data_
 		break;
 
 	}
+	DBGPR("%s ret %x\n", __func__, ret);
+
 	return ret;
 }
 
@@ -1140,39 +1149,6 @@ static int DWC_ETH_QOS_get_ts_info(struct net_device *dev,
     return 0;
 }
 
-
-/* The caller must hold list->lock */
-static void __usbnet_queue_skb(struct sk_buff_head *list,
-		struct sk_buff *newsk, enum skb_state state)
-{
-	struct skb_data *entry = (struct skb_data *) newsk->cb;
-
-	__skb_queue_tail(list, newsk);
-	entry->state = state;
-}
-
-/*-------------------------------------------------------------------------*/
-
-/* some LK 2.4 HCDs oopsed if we freed or resubmitted urbs from
- * completion callbacks.  2.5 should have fixed those bugs...
- */
-static enum skb_state defer_bh(struct usbnet *dev, struct sk_buff *skb,
-		struct sk_buff_head *list, enum skb_state state)
-{
-	unsigned long		flags;
-	enum skb_state 		old_state;
-	struct skb_data *entry = (struct skb_data *) skb->cb;
-
-	spin_lock_irqsave(&list->lock, flags);
-	old_state = entry->state;
-	entry->state = state;
-	__skb_unlink(skb, list);
-	spin_unlock(&list->lock);
-	spin_lock(&dev->done.lock);
-	__skb_queue_tail(&dev->done, skb);
-	spin_unlock_irqrestore(&dev->done.lock, flags);
-	return old_state;
-}
 
 #ifndef NTN_DRV_TEST_LOOPBACK
 /**
@@ -1304,6 +1280,8 @@ static int neutrino_mdio_read(struct net_device *netdev, int phy_id, int loc)
 
 	ret = synopGMAC_read_phy_reg(dev, phy_id, loc, &reg_val);
 	CHECK(ret, "synopGMAC_read_phy_reg");
+	DBGPR ("%s phy 0x%x loc 0x%x regval 0x%x result 0x%x\n", __func__,
+			 phy_id, loc, reg_val, ret);
 
 	return reg_val;
 }
@@ -1311,11 +1289,13 @@ static int neutrino_mdio_read(struct net_device *netdev, int phy_id, int loc)
 static void neutrino_mdio_write(struct net_device *netdev, int phy_id, int loc,
 		int val)
 {
-#if 0	
+#if 0
 	struct usbnet *dev = netdev_priv(netdev);
 
-DBGPR ("__FUNCTION__ = %s\n", __FUNCTION__);	
+	DBGPR ("__func__ = %s\n", __func__);
 	synopGMAC_write_phy_reg(dev, phy_id, loc, (u16)val);
+	DBGPR ("%s phy 0x%x loc 0x%x regval 0x%x\n", __func__,
+		phy_id, loc, val);
 #endif
 }
 
@@ -1379,23 +1359,29 @@ static int neutrino_ioctl(struct net_device *net, struct ifreq *ifr, int cmd)
 	struct ntn_data *priv = NULL;
 	s32 retval = 0, phc_index = 0;
 
-	struct ifr_data_struct *req , reg_rw;
+	struct ifr_data_struct *req , reg_rw, req_pvt;
 
 
 	if(ifr == NULL)
 	{
-		return -1;
+		return -EINVAL;
 	}
 
 	req = (struct ifr_data_struct *)ifr->ifr_data;
 
 	priv = (struct ntn_data *)dev->data[0];
 	
+
+	DBGPR("%s cmd::: %x\n", __func__, cmd);
 	switch(cmd)
 	{
 		case DWC_ETH_QOS_PRV_IOCTL:
-			DWC_ETH_QOS_handle_prv_ioctl(net, req);
-			req->command_error = retval;
+			if (copy_from_user(&req_pvt, req, sizeof(struct ifr_data_struct))) {
+				printk(KERN_ERR "copy_from_user error: ifr structure\n");
+				return -EINVAL;
+			}
+			DWC_ETH_QOS_handle_prv_ioctl(net, &req_pvt);
+			req_pvt.command_error = retval;
 			break;
 		/* IOCTL to read GMAC registers */
 		case IOCTL_READ_REGISTER:
@@ -1435,6 +1421,7 @@ static int neutrino_ioctl(struct net_device *net, struct ifreq *ifr, int cmd)
 		default:
 			return  generic_mii_ioctl(&dev->mii, if_mii(ifr), cmd, NULL);
 	}
+	DBGPR("%s ret %x\n", __func__, retval);
 	return retval;
 
 }
@@ -1717,7 +1704,6 @@ static const struct net_device_ops neutrino_netdev_ops = {
 #endif
 
 
-
 static int neutrino_bind(struct usbnet *dev, struct usb_interface *intf)
 {
 	int ret;
@@ -1756,13 +1742,21 @@ static int neutrino_bind(struct usbnet *dev, struct usb_interface *intf)
 	priv->avb_b_out = usb_sndbulkpipe (dev->udev, 0x03);
 	priv->gptp_out = usb_sndbulkpipe (dev->udev, 0x04);
 
+	DBGPR("Neutrino OUT: Legacy = %x AVBA = %x AVBB = %x GPTP = %x\n",
+		priv->legacy_out, priv->avb_a_out, priv->avb_b_out,
+		priv->gptp_out);
+
 	/* Assignment of All In Endpoints */
 	priv->legacy_in =  usb_rcvbulkpipe (dev->udev, 0x05);
 	priv->avb_in = usb_rcvbulkpipe (dev->udev, 0x06);
 	priv->avb_control = usb_rcvbulkpipe(dev->udev, 0x07);
 	priv->gptp_in = usb_rcvbulkpipe(dev->udev, 0x08);
 	priv->l2_filtering_mode = 0;
-	
+
+	DBGPR("Neutrino IN: Legacy = %x AVBA = %x AVB control = %x GPTP = %x\n",
+		priv->legacy_in, priv->avb_in, priv->avb_control,
+		priv->gptp_in);
+
 	MAC_MPFR_RgRd(priv->MAC_Packet_Filter);
 
 	dev->in = priv->legacy_in;
@@ -1841,6 +1835,7 @@ static int neutrino_bind(struct usbnet *dev, struct usb_interface *intf)
 		schedule_delayed_work(&task, msecs_to_jiffies(NTN_PHY_DETECT_INTERVAL));
 #endif
 	dev->rx_urb_size = RX_URB_SIZE;
+	dev->net->flags |= IFF_ALLMULTI;
 
 #if 1
 #if LINUX_VERSION_CODE < KERNEL_VERSION(2, 6, 30)
@@ -1926,18 +1921,17 @@ static void neutrino_unbind(struct usbnet *dev, struct usb_interface *intf)
 {
         struct ntn_data *priv = NULL;
 
+	synopGMAC_rx_disable(dev);
+	synopGMAC_tx_disable(dev);
 
-	dev->data[0] = (unsigned long)kzalloc(sizeof(struct ntn_data), GFP_KERNEL);
 
 	priv = (struct ntn_data *)dev->data[0];
 	if(!priv)
 	{
-		printk("Unable to allocate struct ntn_data\n");
-		//return -ENOMEM;
+		printk(KERN_ALERT "Unable to remove ptp_clock\n");
+		return;
 	}
 
-	//memset(priv, 0, sizeof(*priv));
-        
 	ntn_ptp_remove(priv);
 	usb_deregister_dev(intf, &class);
 
@@ -1952,7 +1946,7 @@ static int neutrino_rx_fixup(struct usbnet *dev, struct sk_buff *skb)
 #endif
 	u16 eth_type;
 	u8 sub_type = 0;
-	u32 *data_ptr;
+	u32 *data_ptr = NULL;
 
         data_ptr = (u32 *)skb->data;
         eth_type = *((u16 *)data_ptr + 6);
@@ -2191,10 +2185,10 @@ MODULE_DEVICE_TABLE(usb, products);
 static struct usb_driver neutrino_driver = {
 	.name =		"neutrino",
 	.id_table =	products,
-	.probe =	usbnet_probe,
+	.probe =	ntn_usbnet_probe,
 	.suspend =	neutrino_suspend,
 	.resume =	neutrino_resume,
-	.disconnect =	usbnet_disconnect,
+	.disconnect =	ntn_usbnet_disconnect,
 };
 
 static int neu_hsic_probe(struct platform_device *pdev)
