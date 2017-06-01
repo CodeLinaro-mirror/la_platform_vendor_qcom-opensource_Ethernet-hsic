@@ -97,10 +97,13 @@ struct ntn_hsic_plt_data {
 
 struct list_head ntn_hsic_plt_data_list;
 
+/* Cable plug/unplug timer to configure MAC based
+ * on PHY LINK Status
+ */
 #ifndef NTN_DRV_TEST_LOOPBACK
 static struct timer_list synopGMAC_cable_unplug_timer;
-#endif
 static struct delayed_work task;
+#endif
 
 struct usb_device *device;
 static struct usb_class_driver class;
@@ -1723,7 +1726,7 @@ static int neutrino_bind(struct usbnet *dev, struct usb_interface *intf)
 	ntn_pdata.dev = dev;
 	dev->data[0] = (unsigned long)kzalloc(sizeof(struct ntn_data), GFP_KERNEL);
 
-	DBGPR("bind function call \n");
+	DBGPR("ntn_dbg: In %s\n", __func__);
 	priv = (struct ntn_data *)dev->data[0];
 	
 
@@ -1921,6 +1924,7 @@ static void neutrino_unbind(struct usbnet *dev, struct usb_interface *intf)
 {
         struct ntn_data *priv = NULL;
 
+	DBGPR("ntn_dbg: In %s\n", __func__);
 	synopGMAC_rx_disable(dev);
 	synopGMAC_tx_disable(dev);
 
@@ -1933,8 +1937,10 @@ static void neutrino_unbind(struct usbnet *dev, struct usb_interface *intf)
 	}
 
 	ntn_ptp_remove(priv);
+#ifndef NTN_DRV_TEST_LOOPBACK
+	cancel_delayed_work_sync(&task);
+#endif
 	usb_deregister_dev(intf, &class);
-
 }
 
 
@@ -2197,6 +2203,7 @@ static int neu_hsic_probe(struct platform_device *pdev)
 	struct device *dev = &pdev->dev;
 	struct ntn_hsic_plt_data *plt_data;
 
+	DBGPR("ntn_dbg: In %s\n", __func__);
 	plt_data = devm_kzalloc(&pdev->dev, sizeof(*plt_data), GFP_KERNEL);
 	if (!plt_data){
 		printk("%s: Failed devm_kzalloc\n", __func__);
@@ -2220,13 +2227,17 @@ static int neu_hsic_probe(struct platform_device *pdev)
 	}
 
 	if (ret == 0) {
+		ret = usb_register(&neutrino_driver);
+		if (ret < 0) {
+			printk(KERN_ERR "%s: Failed usb_register\n", __func__);
+			goto neu_err_hsic_probe;
+		}
 		/* register Ethernet modules */
 		list_add_tail(&plt_data->node, &ntn_hsic_plt_data_list);
-		ret = usb_register(&neutrino_driver);
 	}
 	return ret;
 
-	neu_err_hsic_probe:
+neu_err_hsic_probe:
 	neu_hsic_free_regs(plt_data);
 	devm_kfree(&pdev->dev, plt_data);
 	dev_info(dev, "probe failed");
@@ -2239,13 +2250,14 @@ static int neu_hsic_remove(struct platform_device *pdev)
 	int ret = 0;
 	struct ntn_hsic_plt_data *plt_data;
 
+	DBGPR("ntn_dbg: In %s\n", __func__);
 	list_for_each_entry(plt_data, &ntn_hsic_plt_data_list, node) {
 		if (plt_data->pldev == pdev){
 			neu_hsic_free_regs(plt_data);
 			devm_kfree(&pdev->dev, plt_data);
 		}
 	}
-
+	usb_deregister(&neutrino_driver);
 	return ret;
 }
 
@@ -2270,6 +2282,7 @@ static struct platform_driver neutrino_hsic_driver = {
 static int __init neutrino_init(void)
 {
 	int ret = 0;
+	DBGPR("ntn_dbg: In %s\n", __func__);
 	INIT_LIST_HEAD(&ntn_hsic_plt_data_list);
 	ret = platform_driver_register(&neutrino_hsic_driver);
 	return ret;
@@ -2278,8 +2291,8 @@ module_init(neutrino_init);
 
 static void __exit neutrino_exit(void)
 {
-	cancel_delayed_work_sync(&task);
-	usb_deregister(&neutrino_driver);
+	DBGPR("ntn_dbg: In %s\n", __func__);
+	platform_driver_unregister(&neutrino_hsic_driver);
 }
 module_exit(neutrino_exit);
 

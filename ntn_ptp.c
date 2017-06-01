@@ -903,7 +903,7 @@ int ntn_ptp_hwtstamp_ioctl(struct net_device *net,
 			getnstimeofday(&now);
 			init_systime(now.tv_sec, now.tv_nsec);
 #if 0
-
+			{
 				struct timespec now_local;
 				getnstimeofday(&now_local);
 				DBGPR("%s: current time tv_sec = %ld tv_nsec = %ld\n",
