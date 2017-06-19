@@ -72,6 +72,11 @@ struct ntn_ptp_data ntn_pdata;
 #define NTN_VREG_HSIC_MIN	1800000
 #define NTN_VREG_HSIC_MAX	1800000
 
+#define MAC_CONFIG_KEY_LEN	32
+#define MAC_CONFIG_STR_LEN	20
+#define MAC_CONFIG_ADR_LEN	6
+#define MAC_CONFIG_PARAM_NUM (sizeof(mac_param_list)/sizeof(mac_param_list[0]))
+
 static int msg_enable;
 module_param(msg_enable, int, 0);
 MODULE_PARM_DESC(msg_enable, "usbnet msg_enable");
@@ -95,6 +100,16 @@ struct ntn_hsic_plt_data {
 	unsigned int ntn_phy_id;
 };
 
+typedef struct
+{
+	char mdio_key[MAC_CONFIG_KEY_LEN];
+	unsigned short mdio_key_len;
+	char mac_key[MAC_CONFIG_KEY_LEN];
+	unsigned short mac_key_len;
+	unsigned short mac_str_len;
+	char mac_str_def[MAC_CONFIG_STR_LEN];
+} mac_config_param_list_t;
+
 struct list_head ntn_hsic_plt_data_list;
 
 /* Cable plug/unplug timer to configure MAC based
@@ -111,6 +126,205 @@ struct ntn_usb_device ntn_dev;
 unsigned int phy_loopback_mode;
 
 struct ntn_data *pdata_phc;
+
+static const mac_config_param_list_t mac_param_list[] = {
+{"MDIOBUSID",9,"MAC_ID", 6, 17, "00:00:00:00:00:00"},
+};
+static u8 mac_addr[MAC_CONFIG_ADR_LEN]  = DEFAULT_MAC_ADDRESS;
+
+/*!
+ * \brief API to kernel read from file
+ *
+ * \param[in] file   - pointer to file descriptor
+ * \param[in] offset - Offset of file to start read
+ * \param[in] size   - Size of the buffer to be read
+ *
+ * \param[out] data   - File data buffer
+ *
+ *
+ * \return integer
+ *
+ * \retval 0 on success & -ve number on failure.
+ */
+static int file_read(struct file* file, unsigned long long offset, unsigned char* data, unsigned int size) {
+    mm_segment_t oldfs;
+    int ret;
+
+    oldfs = get_fs();
+    set_fs(get_ds());
+
+    ret = vfs_read(file, data, size, &offset);
+
+    set_fs(oldfs);
+    return ret;
+}
+
+/*!
+ * \brief API to validate MAC ID
+ *
+ * \param[in] pdev - pointer to MAC ID string
+ *
+ * \return boolean
+ *
+ * \retval true on success and false on failure.
+ */
+bool isMAC(char *s) {
+    int i=0;
+    if (s == NULL)
+	return false;
+
+    for(i = 0; i < 17; i++) {
+        if(i % 3 != 2 && !isxdigit(s[i]))
+            return false;
+        if(i % 3 == 2 && s[i] != ':')
+            return false;
+    }
+    return true;
+}
+
+/*!
+ * \brief API to extract MAC ID from given string
+ *
+ * \param[in] pdev - pointer to MAC ID string
+ *
+ * \return None
+ */
+void extract_macid(char *string)
+{
+	char *token_m = NULL;
+	int j = 0;
+    int mac_id = 0;
+
+	/* Extract MAC ID byte by byte */
+	token_m = strsep(&string, ":");
+	while(token_m != NULL) {
+		sscanf(token_m, "%x", &mac_id);
+		mac_addr[j++] = mac_id;
+		token_m = strsep(&string, ":");
+	}
+}
+
+/*!
+ * \brief API to parse and extract the user configured MAC ID
+ *
+ * \param[in] file_buf - Pointer to file data buffer
+ *
+ * \return boolean
+ *
+ * \return - True on Success and False in failure
+ */
+static bool lookfor_macid(char *file_buf, u8 bus_id)
+{
+	char *string = NULL, *token_n = NULL, *token_s = NULL, *token_m = NULL;
+	bool status = false;
+	u8 ntn_device_no= 0;
+
+	string = file_buf;
+	/* Parse Line-0 */
+	token_n = strsep(&string, "\n");
+	while (token_n != NULL) {
+
+		/* Check if line is enabled */
+		if (token_n[0] != '#') {
+			/* Extract the token based space character */
+			token_s = strsep(&token_n, " ");
+			if (token_s != NULL) {
+			if (strncmp (token_s, mac_param_list[0].mdio_key, 9) == 0 ) {
+					token_s = strsep(&token_n, " ");
+					token_m = strsep(&token_s, ":");
+					sscanf(token_m, "%d", &ntn_device_no);
+					if (ntn_device_no != bus_id){
+						if ((token_n = strsep(&string, "\n")) == NULL)
+							break;
+						continue;
+					}
+				}
+			}
+
+			/* Extract the token based space character */
+			token_s = strsep(&token_n, " ");
+			if (token_s != NULL) {
+				/* Compare if parsed string matches with key listed in configuration table */
+				if (strncmp (token_s, mac_param_list[0].mac_key, 6) == 0 ) {
+
+					printk("MAC_ID Key is found\n");
+					/* Read next word */
+					token_s = strsep(&token_n, " \n");
+					if (token_s != NULL) {
+
+						/* Check if MAC ID length  and MAC ID is valid */
+						if ((isMAC(token_s) == true) && (strlen(token_s) ==  mac_param_list[0].mac_str_len)) {
+							/* If user configured MAC ID is valid,  assign default MAC ID */
+							extract_macid(token_s);
+							status = true;
+						} else {
+						    printk( "Mac: isMAC(token_s) = %d\n",isMAC(token_s));
+							printk( "Mac: strlen(token_s) = %d\n",(int)strlen(token_s));
+							printk( "Mac: mac_param_list[0].mac_str_len = %d\n",mac_param_list[0].mac_str_len);
+							printk( "Valid Mac ID not found\n");
+						}
+					}
+				}
+			}
+		}
+		/* Read next lile */
+                if ((token_n = strsep(&string, "\n")) == NULL)
+			break;
+
+	}
+	return status;
+}
+
+
+/*!
+ * \brief Parse the user configuration file for various config
+ *
+ * \param[in] None
+ *
+ * \return None
+ *
+ */
+static void parse_config_file(u8 bus_id)
+{
+	struct file *filep = NULL;
+	char *data = kmalloc(512, GFP_KERNEL);
+	mm_segment_t oldfs;
+	int ret, flags = O_RDONLY, i = 0;
+
+	oldfs = get_fs();
+	set_fs(get_ds());
+	filep = filp_open("/etc/ntn_config.ini", flags, 0600);
+	/* Try in /data */
+	if (IS_ERR(filep))
+		filep = filp_open("/data/ntn_config.ini", flags, 0600);
+	set_fs(oldfs);
+	if(IS_ERR(filep)) {
+		printk( "Mac configuration file not found\n");
+		printk( "Using Default MAC Address\n");
+		return;
+	}
+	else  {
+		/* Parse the file */
+		ret = file_read(filep, 0, data, 512);
+		for (i = 0; i < MAC_CONFIG_PARAM_NUM; i++) {
+			if (strstr ((const char *)data, mac_param_list[i].mdio_key)) {
+				printk("Pattern Match\n");
+				if (strncmp(mac_param_list[i].mdio_key, "MDIOBUSID", 9) == 0) {
+					/* MAC ID Configuration */
+					printk("MAC_ID Configuration\n");
+					if (lookfor_macid(data, bus_id) == false) {
+						printk( "Using Default MAC Address\n");
+					}
+		}
+			}
+		}
+	}
+
+	kfree(data);
+	filp_close(filep, NULL);
+
+	return;
+}
 
 static int setup_regulator_common(struct device *dev, const char *name_supply,
 				  const char *name, struct regulator **vreg,
@@ -1720,8 +1934,8 @@ static int neutrino_bind(struct usbnet *dev, struct usb_interface *intf)
 	struct ntn_data *priv = NULL;
 	struct timespec now;	
 	u64 temp1 = 0,temp2 = 0,diff = 0;
-	u8 mac_addr0[6] = DEFAULT_MAC_ADDRESS;
 	struct ntn_hsic_plt_data *plt_data = NULL;
+	u8 bus_id = 1;
 
 	ntn_pdata.dev = dev;
 	dev->data[0] = (unsigned long)kzalloc(sizeof(struct ntn_data), GFP_KERNEL);
@@ -1773,8 +1987,9 @@ static int neutrino_bind(struct usbnet *dev, struct usb_interface *intf)
 	synopGMAC_read_version(dev);
 	printk("Driver Version is %s\n", DRV_VERSION);
 
-	/* Program/flash in the station/IP's Mac address */
-	synopGMAC_set_mac_addr(dev, MAC_MA2HR_RgOffAddr, MAC_MA2LR_RgOffAddr, mac_addr0);
+	/*Parse config.ini file for MAC address*/
+	parse_config_file(bus_id);
+	synopGMAC_set_mac_addr(dev, MAC_MA2HR_RgOffAddr, MAC_MA2LR_RgOffAddr, mac_addr);
 	synopGMAC_get_mac_addr(dev, MAC_MA2HR_RgOffAddr, MAC_MA2LR_RgOffAddr, dev->net->dev_addr);
 	ntn_reg_write(dev, 0x3004, 0x02FF0000);
 
