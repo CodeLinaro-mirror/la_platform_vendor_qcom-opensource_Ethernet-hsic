@@ -74,6 +74,7 @@
 #include <linux/net_tstamp.h>
 #include <linux/clocksource.h>
 #include <linux/spinlock_types.h>
+#include <linux/semaphore.h>
 
 //#include "ntn_reg_rw.h"
 #include "DWC_ETH_QOS_yapphdr.h"
@@ -95,7 +96,7 @@
 #define NTN_PHY_DETECT_INTERVAL (1000)
 
 //#define DWC_ETH_QOS_SYSCLOCK        62500000 /* System clock is 62.5MHz */
-#define DWC_ETH_QOS_SYSCLOCK        125000000 /* System clock is 62.5MHz */
+#define DWC_ETH_QOS_SYSCLOCK        125000000 /* System clock is 125 MHz */
 #define DWC_ETH_QOS_AVB_ALGORITHM   27
 #define	DWC_ETH_QOS_NO_HW_SUPPORT   -1
 #define DWC_ETH_QOS_GET_CONNECTED_SPEED		25
@@ -257,6 +258,11 @@
 #define NTN_MAX_ADDR_REG_CNT 32
 #define DWC_ETH_QOS_HTR_CNT (NTN_MAX_HASH_TABLE_SIZE/32)
 
+#define LEGACY_PIPE_IDX   0
+#define AVB_PIPE_IDX      1
+#define AVBCTL_PIPE_IDX   2
+#define GPTP_PIPE_IDX     3
+
 /******************************************************************************/
 //ntn private data structure  
 struct ntn_data {
@@ -282,8 +288,10 @@ struct ntn_data {
     unsigned gptp_in;
     unsigned gptp_out;
     unsigned avb_control;
+    u32      kevent_pipe_flags;
     u32 flags;
-    spinlock_t ptp_lock, reg_lock;
+    spinlock_t reg_lock;
+    struct semaphore ptp_mutex;
     struct timecounter tc;
     unsigned int default_addend;
     bool one_nsec_accuracy; /* set to 1 if one nano second accuracy*/

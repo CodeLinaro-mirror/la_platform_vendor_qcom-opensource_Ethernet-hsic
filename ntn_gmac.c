@@ -220,7 +220,7 @@ s32 synopGMAC_write_phy_reg(struct usbnet *dev, u32 PhyBase, u32 RegOffset, u16 
 	u32 loop_variable;
 	u32 ret, read_val;
 
-	DBGPR("In synopGMAC_read_phy_reg\n");
+	DBGPR("In synopGMAC_write_phy_reg\n");
 
 	ret = ntn_reg_write(dev, MAC_GMIIDR_RgOffAddr , data);
 	CHECK(ret, "ntn_reg_write");
@@ -1319,6 +1319,8 @@ s32 synopGMAC_check_phy_init (struct usbnet *dev, int loopback)
 		if(status)	
 			return status;
 
+		DBGPR("PHY_STATUS_REG val = 0x%08x\n", data);
+
 		if((data & Mii_AutoNegCmplt) != 0){
 			TR("Autonegotiation Complete\n");
 			break;
@@ -1357,6 +1359,8 @@ s32 synopGMAC_check_phy_init (struct usbnet *dev, int loopback)
 	status = synopGMAC_read_phy_reg(dev, priv->phy_id, PHY_1000BT_CTRL_REG, &data);
 	if(status)
 		return status;
+
+	DBGPR("PHY_1000BT_CTRL_REG val = 0x%08x\n", data);
 
 	if (data & Mii_Master_Mode)
 		DBGPR("PHY is currently in MASTER MODE\n");	

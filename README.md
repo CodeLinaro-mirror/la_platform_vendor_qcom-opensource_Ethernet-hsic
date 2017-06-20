@@ -1,4 +1,4 @@
-Neutrino HSIC Driver Release Version: 1.00.00
+Neutrino HSIC Driver Release Version: 2.00.00
 ===============================================================================
 
 Note: This release is not fully tested yet.
@@ -11,6 +11,7 @@ Top level directory structure:
 
   ntn_drv 
 	|-ntn_usb_class_main.c 
+	|-ntn_usbnet.c
 	|-ntn_gmac.c 
 	|-ntn_ptp.c 
 	|-ntn_reg_rw.c 
@@ -43,3 +44,8 @@ Remove steps:
 ==============
 1. rmmod ntn_usb_class_drv.ko
 2. rmmod usbnet
+
+
+Note: ntn_usbnet.c is based on usbnet.c in the kernel. For this release, the kernel version is 3.18.44.
+If your kernel version is different with 3.18.44, then you need modify ntn_usbnet.c based on the usbnet.c
+in your kernel (driver/net/usb/usbnet.c).

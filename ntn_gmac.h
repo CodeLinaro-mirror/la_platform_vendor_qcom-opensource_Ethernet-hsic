@@ -41333,6 +41333,7 @@ enum MiiRegisters
         PHY_EXT_PHY_SPC_CTRL2     = 0x001a,             /*Extended Phy specific control 2*/
         PHY_EXT_PHY_SPC_STATUS    = 0x001b,             /*Extended Phy specific status*/
         PHY_CBL_DIAG_REG            = 0x001c,           /*Cable diagnostic registers*/
+        PHY_CTRL_STATUS_REG       = 0x001f,            /*Control status register*/
 };
 
 
@@ -41409,6 +41410,15 @@ enum Mii_Phy_Status
         Mii_phy_status_link_up          = 0x0004,
 };
 
+enum Mii_Ctrl_Phy_Status
+{
+	Mii_ctrl_phy_status_speed_1000 = 0x0040,
+	Mii_ctrl_phy_status_speed_100 = 0x0020,
+	Mii_ctrl_phy_status_speed_10 = 0x0010,
+
+	Mii_ctrl_phy_status_duplex = 0x0008,
+};
+
 
 /**********************************************************
  *** NTN Wrapper registers Map
@@ -41436,7 +41446,7 @@ enum ntnWrapperRegisters
         VendSpecfSrcAddrL   =   0x30D8,
         VendSpecfDestAddrH  =   0x30D4,
         VendSpecfDestAddrL  =   0x30D0,
-        EVBTimeOff8         =   0x0340,
+	EVBTimeOff8         =   0x3040,
         NtnCntrInit         =   0x30E8,
         NtnCntrUpdate       =   0x30EC,
 };
@@ -41642,7 +41652,8 @@ void synopGMAC_pmt_unicast_enable(struct usbnet *dev);
 bool synopGMAC_is_magic_packet_received(struct usbnet *dev);
 bool synopGMAC_is_wakeup_frame_received(struct usbnet *dev);
 void synopGMAC_write_wakeup_frame_register(struct usbnet *dev, u32 * filter_contents);
-
-
-
+void synopGMAC_rx_enable(struct usbnet *dev);
+void synopGMAC_tx_enable(struct usbnet *dev);
+void synopGMAC_rx_disable(struct usbnet *dev);
+void synopGMAC_tx_disable(struct usbnet *dev);
 
