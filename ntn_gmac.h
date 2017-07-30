@@ -14,14 +14,14 @@
  * to the following conditions:
  *
  *
- * EXAMPLE PROGRAMS ARE PROVIDED AS-IS WITH NO WARRANTY OF ANY KIND, 
+ * EXAMPLE PROGRAMS ARE PROVIDED AS-IS WITH NO WARRANTY OF ANY KIND,
  * EITHER EXPRESS OR IMPLIED.
  *
  * TOSHIBA ASSUMES NO LIABILITY FOR CUSTOMERS' PRODUCT DESIGN OR APPLICATIONS.
- * 
+ *
  * THIS SOFTWARE IS PROVIDED AS-IS AND HAS NOT BEEN FULLY TESTED.  IT IS
  * INTENDED FOR REFERENCE USE ONLY.
- * 
+ *
  * TOSHIBA DISCLAIMS ALL EXPRESS AND IMPLIED WARRANTIES AND ALL LIABILITY OR
  * ANY DAMAGES ASSOCIATED WITH YOUR USE OF THIS SOFTWARE.
  *
@@ -68,11 +68,11 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
  * DAMAGE.
  * ========================================================================= */
- 
-/*! History:   
- *      18-July-2016 : Initial 
+
+/*! History:
+ *      18-July-2016 : Initial
  */
- 
+
 
 #ifndef __DWC_ETH_QOS__REGACC__H__
 
@@ -84,6 +84,7 @@
 // This is the IP's phy address. This is unique address for every MAC in the universe
 // //#define DEFAULT_MAC_ADDRESS   {0x18, 0x33, 0x45, 0x67, 0x89, 0xab}
 #define DEFAULT_MAC_ADDRESS {0xE8, 0xE0, 0xB7, 0xB5, 0x7D, 0xF8}
+//#define DEFAULT_MAC_ADDRESS {0xE8, 0xE0, 0xB7, 0xB8, 0x7D, 0xFA}
 #define WAKEUP_REG_LENGTH       8                               /*This is the reg length for wake up register configuration*/
 
 #define NTN_WRAPPER_DMA
@@ -115,9 +116,9 @@
 //#define  NTN_REG_BASE_ADRS  (dwc_eth_ntn_reg_pci_base_addr)
 #define  NTN_REG_BASE_ADRS  (0x40000000)
 #define  BASE_ADDRESS       (NTN_REG_BASE_ADRS + MAC_OFFSET) //TBD This is for temporary purpose
-#define  MAC_BASE_ADDRESS   (NTN_REG_BASE_ADRS + MAC_OFFSET)                         
-#define  INTC_BASE_ADDRESS  (NTN_REG_BASE_ADRS + INTC_OFFSET)                             
-#define  PCIE_BASE_ADDRESS  (NTN_REG_BASE_ADRS + PCIE_OFFSET)                             
+#define  MAC_BASE_ADDRESS   (NTN_REG_BASE_ADRS + MAC_OFFSET)
+#define  INTC_BASE_ADDRESS  (NTN_REG_BASE_ADRS + INTC_OFFSET)
+#define  PCIE_BASE_ADDRESS  (NTN_REG_BASE_ADRS + PCIE_OFFSET)
 
 
 
@@ -127,9 +128,9 @@
 #define  WRAPPER_DMA_RX_CH_OFFSET   (0x3800)            //TBD Confirm with final spec
 #define  DMA_INTER_CH_OFFSET        (0x40)              //TBD Confirm with final spec
 
-#define  DMA_BASE_ADDRESS           (NTN_REG_BASE_ADRS + WRAPPER_DMA_OFFSET)                             
-#define  DMA_TX_CH_BASE_ADDRESS     (NTN_REG_BASE_ADRS + WRAPPER_DMA_TX_CH_OFFSET)                             
-#define  DMA_RX_CH_BASE_ADDRESS     (NTN_REG_BASE_ADRS + WRAPPER_DMA_RX_CH_OFFSET)                             
+#define  DMA_BASE_ADDRESS           (NTN_REG_BASE_ADRS + WRAPPER_DMA_OFFSET)
+#define  DMA_TX_CH_BASE_ADDRESS     (NTN_REG_BASE_ADRS + WRAPPER_DMA_TX_CH_OFFSET)
+#define  DMA_RX_CH_BASE_ADDRESS     (NTN_REG_BASE_ADRS + WRAPPER_DMA_RX_CH_OFFSET)
 /******************************************************************************/
 
 /* virtual_registers Low Bit Macro Name's */
@@ -660,7 +661,7 @@
 #define MAC_ARPA_RgOffAddr ((BASE_ADDRESS + 0x0ae0))
 #else
 #define MAC_ARPA_RgOffAddr ((BASE_ADDRESS + 0x0210))
-#endif 
+#endif
 
 #define MAC_ARPA_RgWr(data) do {\
 		ntn_write((MAC_ARPA_RgOffAddr,data);\
@@ -24020,7 +24021,7 @@ extern unsigned int var_MAC_TCR_DATA;
 #define MAC_MPFR_RgWr_async(data) do {\
 		ntn_write_async( MAC_MPFR_RgOffAddr, (u32)data);\
 } while(0)
-	
+
 #define MAC_MPFR_RgRd(data) do {\
 	ntn_read(MAC_MPFR_RgOffAddr,(u32 *)&data);\
 } while(0)
@@ -27253,7 +27254,7 @@ extern unsigned int var_MAC_TCR_DATA;
 #define MAC_HTR_RgWr_async(i,data) do {\
 		ntn_write_async( MAC_HTR_RgOffAddress(i),(u32)data);\
 } while(0)
-	
+
 #define MAC_HTR_RgRd(i,data) do {\
 		ntn_read(MAC_HTR_RgOffAddress(i),&data);\
 } while(0)
@@ -28459,8 +28460,8 @@ extern unsigned int var_MAC_TCR_DATA;
 
 #ifndef NTN_WRAPPER_DMA
 
-    
-    
+
+
 #define DMA_RIWTR7_RgOffAddr ((BASE_ADDRESS + 0x14b8))
 
 #define DMA_RIWTR7_RgWr(data) do {\
@@ -37102,7 +37103,7 @@ extern unsigned int var_MAC_TCR_DATA;
 		data = ((data >> 0) & DMA_IER_TIE_Mask);\
 } while(0)
 
-        
+
 #endif //!DWC_ETH_QOS_VER_4_0
 
 
@@ -38214,7 +38215,7 @@ extern unsigned int var_MAC_TCR_DATA;
 #if 0 //TBD : Need to update descriptors as per wrapper dma.
 /* virtual_registers Low Bit Macro Name's */
 #define RX_CONTEXT_DESC_RDES3_OWN_LBIT_POS  0x1f
-#define RX_CONTEXT_DESC_RDES3_CTXT_LBIT_POS  0x1e   
+#define RX_CONTEXT_DESC_RDES3_CTXT_LBIT_POS  0x1e
 #define RX_CONTEXT_DESC_RDES2_RESERVED_BITS_LBIT_POS  0
 #define RX_CONTEXT_DESC_RDES1_RTSH_LBIT_POS  0
 #define RX_CONTEXT_DESC_RDES0_RTSL_LBIT_POS  0
@@ -38889,7 +38890,7 @@ SET_BITS(TX_CONTEXT_DESC_TDES2_SVT_HBIT_POS, TX_CONTEXT_DESC_TDES2_SVT_LBIT_POS,
     SET_BITS(TX_NORMAL_DESC_TDES0_BUFLA_HBIT_POS, TX_NORMAL_DESC_TDES0_BUFLA_LBIT_POS, ptr, data); \
 } while(0)
 
-	
+
 /* virtual_registers Register Read-Write Macros */
 #define RX_CONTEXT_DESC_RDES3_Ml_Rd(ptr, data) do { \
     data = ptr; \
@@ -39057,7 +39058,7 @@ SET_BITS(TX_CONTEXT_DESC_TDES2_SVT_HBIT_POS, TX_CONTEXT_DESC_TDES2_SVT_LBIT_POS,
 #define TX_NORMAL_DESC_TDES1_LAUNCHTIME_Mlf_Rd(ptr, data) do { \
     GET_BITS(TX_NORMAL_DESC_TDES1_LAUNCHTIME_HBIT_POS, TX_NORMAL_DESC_TDES1_LAUNCHTIME_LBIT_POS, ptr, data); \
 } while(0)
-	
+
 #define TX_NORMAL_DESC_TDES2_TMODE_Mlf_Wr(ptr, data) do { \
     SET_BITS(TX_NORMAL_DESC_TDES2_TMODE_HBIT_POS, TX_NORMAL_DESC_TDES2_TMODE_LBIT_POS, ptr, data); \
 } while(0)
@@ -39082,7 +39083,7 @@ SET_BITS(TX_CONTEXT_DESC_TDES2_SVT_HBIT_POS, TX_CONTEXT_DESC_TDES2_SVT_LBIT_POS,
 /**                       Neutrino Wrapper DMA registers                     **/
 /******************************************************************************/
 
-#define DMA_BUSCFG_RgOffAddr ((DMA_BASE_ADDRESS)) 
+#define DMA_BUSCFG_RgOffAddr ((DMA_BASE_ADDRESS))
 
 #define DMA_BUSCFG_RgWr(data) do {\
         ntn_write( DMA_BUSCFG_RgOffAddr, (u32)data);\
@@ -39125,7 +39126,7 @@ SET_BITS(TX_CONTEXT_DESC_TDES2_SVT_HBIT_POS, TX_CONTEXT_DESC_TDES2_SVT_LBIT_POS,
         DMA_BUSCFG_RgRd(data);\
         data = ((data >> 16) & DMA_BUSCFG_RD_OSR_LMT_Mask);\
 } while(0)
-    
+
 /*#define DMA_BUSCFG_WCHSTS_Mask (unsigned int)(~(~0<<(1)))*/
 #define DMA_BUSCFG_WCHSTS_Mask (unsigned int)(0x1)
 /*#define DMA_BUSCFG_WCHSTS_Wr_Mask (unsigned int)(~((~(~0 << (1))) << (9)))*/
@@ -39161,7 +39162,7 @@ SET_BITS(TX_CONTEXT_DESC_TDES2_SVT_HBIT_POS, TX_CONTEXT_DESC_TDES2_SVT_LBIT_POS,
         data = ((data >> 8) & DMA_BUSCFG_RCHSTS_Mask);\
 } while(0)
 
-    
+
 /*#define DMA_BUSCFG_BLEN16_Mask (unsigned int)(~(~0<<(1)))*/
 #define DMA_BUSCFG_BLEN16_Mask (unsigned int)(0x1)
 /*#define DMA_BUSCFG_BLEN16_Wr_Mask (unsigned int)(~((~(~0 << (1))) << (3)))*/
@@ -39213,7 +39214,7 @@ SET_BITS(TX_CONTEXT_DESC_TDES2_SVT_HBIT_POS, TX_CONTEXT_DESC_TDES2_SVT_LBIT_POS,
         data = ((data >> 1) & DMA_BUSCFG_BLEN4_Mask);\
 } while(0)
 
-    
+
 /*#define DMA_BUSCFG_UNDEF_FB_Mask (unsigned int)(~(~0<<(1)))*/
 #define DMA_BUSCFG_UNDEF_FB_Mask (unsigned int)(0x1)
 /*#define DMA_BUSCFG_UNDEF_FB_Wr_Mask (unsigned int)(~((~(~0 << (1))) << (0)))*/
@@ -39282,8 +39283,8 @@ SET_BITS(TX_CONTEXT_DESC_TDES2_SVT_HBIT_POS, TX_CONTEXT_DESC_TDES2_SVT_LBIT_POS,
 #endif
 
 
-#define DMA_TXCHSTS_RgWr(n, data) { ntn_write( DMA_TXCHSTS_RgOffAddr(n),(u32)data);   } 
-#define DMA_TXCHSTS_RgRd(n, data) { ntn_read(DMA_TXCHSTS_RgOffAddr(n),&data); } 
+#define DMA_TXCHSTS_RgWr(n, data) { ntn_write( DMA_TXCHSTS_RgOffAddr(n),(u32)data);   }
+#define DMA_TXCHSTS_RgRd(n, data) { ntn_read(DMA_TXCHSTS_RgOffAddr(n),&data); }
 
 /*#define DMA_TXCHSTS_TC_Mask (unsigned int)(~(~0<<(1)))*/
 #define DMA_TXCHSTS_TC_Mask (unsigned int)(0x1)
@@ -39422,9 +39423,9 @@ SET_BITS(TX_CONTEXT_DESC_TDES2_SVT_HBIT_POS, TX_CONTEXT_DESC_TDES2_SVT_LBIT_POS,
         DMA_TXCHSTS_RgRd(n, data);\
         data = ((data >> 9) & DMA_TXCHSTS_CHSTS_Mask);\
 } while(0)
-    
+
 #else //NTN_WORKAROUND_RTL_06_08
-    
+
 /*#define DMA_TXCHSTS_CDE_Mask (unsigned int)(~(~0<<(1)))*/
 #define DMA_TXCHSTS_CDE_Mask (unsigned int)(0x1)
 /*#define DMA_TXCHSTS_CDE_Wr_Mask (unsigned int)(~((~(~0 << (1))) << (9)))*/
@@ -39460,10 +39461,10 @@ SET_BITS(TX_CONTEXT_DESC_TDES2_SVT_HBIT_POS, TX_CONTEXT_DESC_TDES2_SVT_LBIT_POS,
 } while(0)
 
 #endif     //NTN_WORKAROUND_RTL_06_08
-    
-    
-#define DMA_TXCHCTL_RgWr(n, data) { ntn_write( DMA_TXCHCTL_RgOffAddr(n),(u32)data);   } 
-#define DMA_TXCHCTL_RgRd(n, data) { ntn_read(DMA_TXCHCTL_RgOffAddr(n),&data); } 
+
+
+#define DMA_TXCHCTL_RgWr(n, data) { ntn_write( DMA_TXCHCTL_RgOffAddr(n),(u32)data);   }
+#define DMA_TXCHCTL_RgRd(n, data) { ntn_read(DMA_TXCHCTL_RgOffAddr(n),&data); }
 
 /*#define DMA_TXCHCTL_ST_Mask (unsigned int)(~(~0<<(1)))*/
 #define DMA_TXCHCTL_ST_Mask (unsigned int)(0x1)
@@ -39533,26 +39534,26 @@ SET_BITS(TX_CONTEXT_DESC_TDES2_SVT_HBIT_POS, TX_CONTEXT_DESC_TDES2_SVT_LBIT_POS,
         data = ((data >> 16) & DMA_TXCHCTL_TXPBL_Mask);\
 } while(0)
 
-    
-#define DMA_TXCH_DESC_LISTHADDR_RgWr(n, data) { ntn_write( DMA_TXCH_DESC_LISTHADDR_RgOffAddr(n),(u32)data);   } 
-#define DMA_TXCH_DESC_LISTHADDR_RgRd(n, data) { ntn_read(DMA_TXCH_DESC_LISTHADDR_RgOffAddr(n),&data); } 
+
+#define DMA_TXCH_DESC_LISTHADDR_RgWr(n, data) { ntn_write( DMA_TXCH_DESC_LISTHADDR_RgOffAddr(n),(u32)data);   }
+#define DMA_TXCH_DESC_LISTHADDR_RgRd(n, data) { ntn_read(DMA_TXCH_DESC_LISTHADDR_RgOffAddr(n),&data); }
 
 
-#define DMA_TXCH_DESC_LISTLADDR_RgWr(n, data) { ntn_write( DMA_TXCH_DESC_LISTLADDR_RgOffAddr(n),(u32)data);   } 
-#define DMA_TXCH_DESC_LISTLADDR_RgRd(n, data) { ntn_read(DMA_TXCH_DESC_LISTLADDR_RgOffAddr(n),&data); } 
+#define DMA_TXCH_DESC_LISTLADDR_RgWr(n, data) { ntn_write( DMA_TXCH_DESC_LISTLADDR_RgOffAddr(n),(u32)data);   }
+#define DMA_TXCH_DESC_LISTLADDR_RgRd(n, data) { ntn_read(DMA_TXCH_DESC_LISTLADDR_RgOffAddr(n),&data); }
 
 
-#define DMA_TXCH_DESC_TAILPTR_RgWr(n, data) { ntn_write( DMA_TXCH_DESC_TAILPTR_RgOffAddr(n),(u32)data);   } 
-#define DMA_TXCH_DESC_TAILPTR_RgRd(n, data) { ntn_read(DMA_TXCH_DESC_TAILPTR_RgOffAddr(n),&data); } 
+#define DMA_TXCH_DESC_TAILPTR_RgWr(n, data) { ntn_write( DMA_TXCH_DESC_TAILPTR_RgOffAddr(n),(u32)data);   }
+#define DMA_TXCH_DESC_TAILPTR_RgRd(n, data) { ntn_read(DMA_TXCH_DESC_TAILPTR_RgOffAddr(n),&data); }
 
 
-#define DMA_TXCH_DESC_RING_LENGTH_RgWr(n, data) { ntn_write( DMA_TXCH_DESC_RING_LENGTH_RgOffAddr(n),(u32)data);   } 
-#define DMA_TXCH_DESC_RING_LENGTH_RgRd(n, data) { ntn_read(DMA_TXCH_DESC_RING_LENGTH_RgOffAddr(n),&data); } 
+#define DMA_TXCH_DESC_RING_LENGTH_RgWr(n, data) { ntn_write( DMA_TXCH_DESC_RING_LENGTH_RgOffAddr(n),(u32)data);   }
+#define DMA_TXCH_DESC_RING_LENGTH_RgRd(n, data) { ntn_read(DMA_TXCH_DESC_RING_LENGTH_RgOffAddr(n),&data); }
 
 #define DMA_TXCHINTMASK_MASK    (0x81F)
 
-#define DMA_TXCHINTMASK_RgWr(n, data) { ntn_write( DMA_TXCHINTMASK_RgOffAddr(n),(u32)data);   } 
-#define DMA_TXCHINTMASK_RgRd(n, data) { ntn_read(DMA_TXCHINTMASK_RgOffAddr(n),&data); } 
+#define DMA_TXCHINTMASK_RgWr(n, data) { ntn_write( DMA_TXCHINTMASK_RgOffAddr(n),(u32)data);   }
+#define DMA_TXCHINTMASK_RgRd(n, data) { ntn_read(DMA_TXCHINTMASK_RgOffAddr(n),&data); }
 
 
 #define DMA_TXCHINTMASK_TCEN_Mask (unsigned int)(0x1)
@@ -39649,19 +39650,19 @@ SET_BITS(TX_CONTEXT_DESC_TDES2_SVT_HBIT_POS, TX_CONTEXT_DESC_TDES2_SVT_LBIT_POS,
         DMA_TXCHINTMASK_RgRd(n, data);\
         data = ((data >> 8) & DMA_TXCHINTMASK_CDEE_Mask);\
 } while(0)
-    
-    
-#define DMA_TXCH_CUR_DESC_RgWr(n, data) { ntn_write( DMA_TXCH_CUR_DESC_RgOffAddr(n),(u32)data);   } 
-#define DMA_TXCH_CUR_DESC_RgRd(n, data) { ntn_read(DMA_TXCH_CUR_DESC_RgOffAddr(n),&data); } 
 
-                                                
-#define DMA_TXCH_CUR_BUFHA_RgWr(n, data) { ntn_write( DMA_TXCH_CUR_BUFHA_RgOffAddr(n),(u32)data);   } 
-#define DMA_TXCH_CUR_BUFHA_RgRd(n, data) { ntn_read(DMA_TXCH_CUR_BUFHA_RgOffAddr(n),&data); } 
-                    
-                    
-#define DMA_TXCH_CUR_BUFLA_RgWr(n, data) { ntn_write( DMA_TXCH_CUR_BUFLA_RgOffAddr(n),(u32)data);   } 
-#define DMA_TXCH_CUR_BUFLA_RgRd(n, data) { ntn_read(DMA_TXCH_CUR_BUFLA_RgOffAddr(n),&data); } 
-                                                
+
+#define DMA_TXCH_CUR_DESC_RgWr(n, data) { ntn_write( DMA_TXCH_CUR_DESC_RgOffAddr(n),(u32)data);   }
+#define DMA_TXCH_CUR_DESC_RgRd(n, data) { ntn_read(DMA_TXCH_CUR_DESC_RgOffAddr(n),&data); }
+
+
+#define DMA_TXCH_CUR_BUFHA_RgWr(n, data) { ntn_write( DMA_TXCH_CUR_BUFHA_RgOffAddr(n),(u32)data);   }
+#define DMA_TXCH_CUR_BUFHA_RgRd(n, data) { ntn_read(DMA_TXCH_CUR_BUFHA_RgOffAddr(n),&data); }
+
+
+#define DMA_TXCH_CUR_BUFLA_RgWr(n, data) { ntn_write( DMA_TXCH_CUR_BUFLA_RgOffAddr(n),(u32)data);   }
+#define DMA_TXCH_CUR_BUFLA_RgRd(n, data) { ntn_read(DMA_TXCH_CUR_BUFLA_RgOffAddr(n),&data); }
+
 
 #define DMA_RXCHSTS_RC_LPOS 0
 #define DMA_RXCHSTS_RC_HPOS 0
@@ -39677,8 +39678,8 @@ SET_BITS(TX_CONTEXT_DESC_TDES2_SVT_HBIT_POS, TX_CONTEXT_DESC_TDES2_SVT_LBIT_POS,
 #define DMA_RXCHSTS_CHSTS_HPOS 10
 
 
-#define DMA_RXCHSTS_RgWr(n, data) { ntn_write( DMA_RXCHSTS_RgOffAddr(n),(u32)data);   } 
-#define DMA_RXCHSTS_RgRd(n, data) { ntn_read(DMA_RXCHSTS_RgOffAddr(n),&data); } 
+#define DMA_RXCHSTS_RgWr(n, data) { ntn_write( DMA_RXCHSTS_RgOffAddr(n),(u32)data);   }
+#define DMA_RXCHSTS_RgRd(n, data) { ntn_read(DMA_RXCHSTS_RgOffAddr(n),&data); }
 
 /*#define DMA_RXCHSTS_RC_Mask (unsigned int)(~(~0<<(1)))*/
 #define DMA_RXCHSTS_RC_Mask (unsigned int)(0x1)
@@ -39784,12 +39785,12 @@ SET_BITS(TX_CONTEXT_DESC_TDES2_SVT_HBIT_POS, TX_CONTEXT_DESC_TDES2_SVT_LBIT_POS,
         DMA_RXCHSTS_RgRd(n, data);\
         data = ((data >> 8) & DMA_RXCHSTS_CHSTS_Mask);\
 } while(0)
-    
-    
-    
-    
-#define DMA_RXCHCTL_RgWr(n, data) { ntn_write( DMA_RXCHCTL_RgOffAddr(n),(u32)data);   } 
-#define DMA_RXCHCTL_RgRd(n, data) { ntn_read(DMA_RXCHCTL_RgOffAddr(n),&data); } 
+
+
+
+
+#define DMA_RXCHCTL_RgWr(n, data) { ntn_write( DMA_RXCHCTL_RgOffAddr(n),(u32)data);   }
+#define DMA_RXCHCTL_RgRd(n, data) { ntn_read(DMA_RXCHCTL_RgOffAddr(n),&data); }
 
 /*#define DMA_RXCHCTL_ST_Mask (unsigned int)(~(~0<<(1)))*/
 #define DMA_RXCHCTL_ST_Mask (unsigned int)(0x1)
@@ -39808,7 +39809,7 @@ SET_BITS(TX_CONTEXT_DESC_TDES2_SVT_HBIT_POS, TX_CONTEXT_DESC_TDES2_SVT_LBIT_POS,
         data = ((data >> 0) & DMA_RXCHCTL_ST_Mask);\
 } while(0)
 
-                                                
+
 /*#define DMA_RXCHCTL_RBSZ_Mask (unsigned int)(~(~0<<(14)))*/
 #define DMA_RXCHCTL_RBSZ_Mask (unsigned int)(0x3fff)
 /*#define DMA_RXCHCTL_RBSZ_Wr_Mask (unsigned int)(~((~(~0 << (14))) << (1)))*/
@@ -39859,7 +39860,7 @@ SET_BITS(TX_CONTEXT_DESC_TDES2_SVT_HBIT_POS, TX_CONTEXT_DESC_TDES2_SVT_LBIT_POS,
         DMA_RXCHCTL_RgRd(n, data);\
         data = ((data >> 25) & DMA_RXCHCTL_RDSL_Mask);\
 } while(0)
-                                                
+
 /*#define DMA_RXCHCTL_RPF_Mask (unsigned int)(~(~0<<(1)))*/
 #define DMA_RXCHCTL_RPF_Mask (unsigned int)(0x1)
 /*#define DMA_RXCHCTL_RPF_Wr_Mask (unsigned int)(~((~(~0 << (1))) << (31)))*/
@@ -39877,7 +39878,7 @@ SET_BITS(TX_CONTEXT_DESC_TDES2_SVT_HBIT_POS, TX_CONTEXT_DESC_TDES2_SVT_LBIT_POS,
         data = ((data >> 31) & DMA_RXCHCTL_RPF_Mask);\
 } while(0)
 
-    
+
 #define DMA_RXCHCTL_WCHSTS_Mask (unsigned int)(0xFF)
 #define DMA_RXCHCTL_WCHSTS_Wr_Mask (unsigned int)(0xfffff00ff)
 
@@ -39893,26 +39894,26 @@ SET_BITS(TX_CONTEXT_DESC_TDES2_SVT_HBIT_POS, TX_CONTEXT_DESC_TDES2_SVT_LBIT_POS,
         data = ((data >> 8) & DMA_RXCHCTL_WCHSTS_Mask);\
 } while(0)
 
-    
-#define DMA_RXCH_DESC_LISTHADDR_RgWr(n, data) { ntn_write( DMA_RXCH_DESC_LISTHADDR_RgOffAddr(n),(u32)data);   } 
-#define DMA_RXCH_DESC_LISTHADDR_RgRd(n, data) { ntn_read(DMA_RXCH_DESC_LISTHADDR_RgOffAddr(n),&data); } 
 
-                                                
-#define DMA_RXCH_DESC_LISTLADDR_RgWr(n, data) { ntn_write( DMA_RXCH_DESC_LISTLADDR_RgOffAddr(n),(u32)data);   } 
-#define DMA_RXCH_DESC_LISTLADDR_RgRd(n, data) { ntn_read(DMA_RXCH_DESC_LISTLADDR_RgOffAddr(n),&data); } 
+#define DMA_RXCH_DESC_LISTHADDR_RgWr(n, data) { ntn_write( DMA_RXCH_DESC_LISTHADDR_RgOffAddr(n),(u32)data);   }
+#define DMA_RXCH_DESC_LISTHADDR_RgRd(n, data) { ntn_read(DMA_RXCH_DESC_LISTHADDR_RgOffAddr(n),&data); }
 
-                                                
-#define DMA_RXCH_DESC_TAILPTR_RgWr(n, data) { ntn_write( DMA_RXCH_DESC_TAILPTR_RgOffAddr(n),(u32)data);   } 
-#define DMA_RXCH_DESC_TAILPTR_RgRd(n, data) { ntn_read(DMA_RXCH_DESC_TAILPTR_RgOffAddr(n),&data); } 
 
-                                                
-#define DMA_RXCH_DESC_RING_LENGTH_RgWr(n, data) { ntn_write( DMA_RXCH_DESC_RING_LENGTH_RgOffAddr(n),(u32)data);   } 
-#define DMA_RXCH_DESC_RING_LENGTH_RgRd(n, data) { ntn_read(DMA_RXCH_DESC_RING_LENGTH_RgOffAddr(n),&data); } 
+#define DMA_RXCH_DESC_LISTLADDR_RgWr(n, data) { ntn_write( DMA_RXCH_DESC_LISTLADDR_RgOffAddr(n),(u32)data);   }
+#define DMA_RXCH_DESC_LISTLADDR_RgRd(n, data) { ntn_read(DMA_RXCH_DESC_LISTLADDR_RgOffAddr(n),&data); }
+
+
+#define DMA_RXCH_DESC_TAILPTR_RgWr(n, data) { ntn_write( DMA_RXCH_DESC_TAILPTR_RgOffAddr(n),(u32)data);   }
+#define DMA_RXCH_DESC_TAILPTR_RgRd(n, data) { ntn_read(DMA_RXCH_DESC_TAILPTR_RgOffAddr(n),&data); }
+
+
+#define DMA_RXCH_DESC_RING_LENGTH_RgWr(n, data) { ntn_write( DMA_RXCH_DESC_RING_LENGTH_RgOffAddr(n),(u32)data);   }
+#define DMA_RXCH_DESC_RING_LENGTH_RgRd(n, data) { ntn_read(DMA_RXCH_DESC_RING_LENGTH_RgOffAddr(n),&data); }
 
 #define DMA_RXCHINTMASK_MASK    (0x17)
 
-#define DMA_RXCHINTMASK_RgWr(n, data) { ntn_write( DMA_RXCHINTMASK_RgOffAddr(n),(u32)data);   } 
-#define DMA_RXCHINTMASK_RgRd(n, data) { ntn_read(DMA_RXCHINTMASK_RgOffAddr(n),&data); } 
+#define DMA_RXCHINTMASK_RgWr(n, data) { ntn_write( DMA_RXCHINTMASK_RgOffAddr(n),(u32)data);   }
+#define DMA_RXCHINTMASK_RgRd(n, data) { ntn_read(DMA_RXCHINTMASK_RgOffAddr(n),&data); }
 
 #define DMA_RXCHINTMASK_RCEN_Mask (unsigned int)(0x1)
 #define DMA_RXCHINTMASK_RCEN_Wr_Mask (unsigned int)(0xfffffffe)
@@ -39961,7 +39962,7 @@ SET_BITS(TX_CONTEXT_DESC_TDES2_SVT_HBIT_POS, TX_CONTEXT_DESC_TDES2_SVT_LBIT_POS,
         data = ((data >> 2) & DMA_RXCHINTMASK_UNFEN_Mask);\
 } while(0)
 
-    
+
 #define DMA_RXCHINTMASK_RWTE_Mask (unsigned int)(0x1)
 #define DMA_RXCHINTMASK_RWTE_Wr_Mask (unsigned int)(0xfffffff7)
 
@@ -39994,21 +39995,21 @@ SET_BITS(TX_CONTEXT_DESC_TDES2_SVT_HBIT_POS, TX_CONTEXT_DESC_TDES2_SVT_LBIT_POS,
 } while(0)
 
 
-#define DMA_RXCH_CUR_DESC_RgWr(n, data) { ntn_write( DMA_RXCH_CUR_DESC_RgOffAddr(n),(u32)data);   } 
-#define DMA_RXCH_CUR_DESC_RgRd(n, data) { ntn_read(DMA_RXCH_CUR_DESC_RgOffAddr(n),&data); } 
+#define DMA_RXCH_CUR_DESC_RgWr(n, data) { ntn_write( DMA_RXCH_CUR_DESC_RgOffAddr(n),(u32)data);   }
+#define DMA_RXCH_CUR_DESC_RgRd(n, data) { ntn_read(DMA_RXCH_CUR_DESC_RgOffAddr(n),&data); }
 
 
-#define DMA_RXCH_CUR_BUFHA_RgWr(n, data) { ntn_write( DMA_RXCH_CUR_BUFHA_RgOffAddr(n),(u32)data);   } 
-#define DMA_RXCH_CUR_BUFHA_RgRd(n, data) { ntn_read(DMA_RXCH_CUR_BUFHA_RgOffAddr(n),&data); } 
+#define DMA_RXCH_CUR_BUFHA_RgWr(n, data) { ntn_write( DMA_RXCH_CUR_BUFHA_RgOffAddr(n),(u32)data);   }
+#define DMA_RXCH_CUR_BUFHA_RgRd(n, data) { ntn_read(DMA_RXCH_CUR_BUFHA_RgOffAddr(n),&data); }
 
 
-#define DMA_RXCH_CUR_BUFLA_RgWr(n, data) { ntn_write( DMA_RXCH_CUR_BUFLA_RgOffAddr(n),(u32)data);   } 
-#define DMA_RXCH_CUR_BUFLA_RgRd(n, data) { ntn_read(DMA_RXCH_CUR_BUFLA_RgOffAddr(n),&data); } 
+#define DMA_RXCH_CUR_BUFLA_RgWr(n, data) { ntn_write( DMA_RXCH_CUR_BUFLA_RgOffAddr(n),(u32)data);   }
+#define DMA_RXCH_CUR_BUFLA_RgRd(n, data) { ntn_read(DMA_RXCH_CUR_BUFLA_RgOffAddr(n),&data); }
 
 
 
-#define DMA_RXCH_CUR_WATCHDOG_TIMER_RgWr(n, data) { ntn_write( DMA_RXCH_CUR_WATCHDOG_TIMER_RgOffAddr(n),(u32)data);   } 
-#define DMA_RXCH_CUR_WATCHDOG_TIMER_RgRd(n, data) { ntn_read(DMA_RXCH_CUR_WATCHDOG_TIMER_RgOffAddr(n),&data); } 
+#define DMA_RXCH_CUR_WATCHDOG_TIMER_RgWr(n, data) { ntn_write( DMA_RXCH_CUR_WATCHDOG_TIMER_RgOffAddr(n),(u32)data);   }
+#define DMA_RXCH_CUR_WATCHDOG_TIMER_RgRd(n, data) { ntn_read(DMA_RXCH_CUR_WATCHDOG_TIMER_RgOffAddr(n),&data); }
 
 #define DMA_RXCH_CUR_WATCHDOG_RWT_Mask (unsigned int)(0xff)
 #define DMA_RXCH_CUR_WATCHDOG_RWT_Wr_Mask (unsigned int)(0xffffff00)
@@ -40026,8 +40027,8 @@ SET_BITS(TX_CONTEXT_DESC_TDES2_SVT_HBIT_POS, TX_CONTEXT_DESC_TDES2_SVT_LBIT_POS,
 } while(0)
 
 
-#define DMA_RXCH_MISS_COUNTER_RgWr(n, data) { ntn_write( DMA_RXCH_MISS_COUNTER_RgOffAddr(n),(u32)data); } 
-#define DMA_RXCH_MISS_COUNTER_RgRd(n, data) { ntn_read(DMA_RXCH_MISS_COUNTER_RgOffAddr(n),&data); } 
+#define DMA_RXCH_MISS_COUNTER_RgWr(n, data) { ntn_write( DMA_RXCH_MISS_COUNTER_RgOffAddr(n),(u32)data); }
+#define DMA_RXCH_MISS_COUNTER_RgRd(n, data) { ntn_read(DMA_RXCH_MISS_COUNTER_RgOffAddr(n),&data); }
 
 #define DMA_RXCH_MISS_COUNTER_MFC_Mask (unsigned int)(0x7ff)
 #define DMA_RXCH_MISS_COUNTER_MFC_Wr_Mask (unsigned int)(0xfffff800)
@@ -40043,7 +40044,7 @@ SET_BITS(TX_CONTEXT_DESC_TDES2_SVT_HBIT_POS, TX_CONTEXT_DESC_TDES2_SVT_LBIT_POS,
         DMA_RXCH_MISS_COUNTER_RgRd(n, data);\
         data = ((data >> 0) & DMA_RXCH_MISS_COUNTER_MFC_Mask);\
 } while(0)
-    
+
 #define DMA_RXCH_MISS_COUNTER_MFCO_Mask (unsigned int)(0x1)
 #define DMA_RXCH_MISS_COUNTER_MFCO_Wr_Mask (unsigned int)(0xffff7fff)
 
@@ -40280,30 +40281,30 @@ SET_BITS(TX_CONTEXT_DESC_TDES2_SVT_HBIT_POS, TX_CONTEXT_DESC_TDES2_SVT_LBIT_POS,
 } while(0)
 
 /* Neutrino wrapper MAC DMA channels interrupt mask */
-#define NTN_INTC_MACSTATUS_RXCH5INT_Mask (unsigned int)(0x1) 
-#define NTN_INTC_MACSTATUS_RXCH4INT_Mask (unsigned int)(0x1) 
-#define NTN_INTC_MACSTATUS_RXCH3INT_Mask (unsigned int)(0x1) 
-#define NTN_INTC_MACSTATUS_RXCH2INT_Mask (unsigned int)(0x1) 
-#define NTN_INTC_MACSTATUS_RXCH1INT_Mask (unsigned int)(0x1) 
-#define NTN_INTC_MACSTATUS_RXCH0INT_Mask (unsigned int)(0x1) 
+#define NTN_INTC_MACSTATUS_RXCH5INT_Mask (unsigned int)(0x1)
+#define NTN_INTC_MACSTATUS_RXCH4INT_Mask (unsigned int)(0x1)
+#define NTN_INTC_MACSTATUS_RXCH3INT_Mask (unsigned int)(0x1)
+#define NTN_INTC_MACSTATUS_RXCH2INT_Mask (unsigned int)(0x1)
+#define NTN_INTC_MACSTATUS_RXCH1INT_Mask (unsigned int)(0x1)
+#define NTN_INTC_MACSTATUS_RXCH0INT_Mask (unsigned int)(0x1)
 
-#define NTN_INTC_MACSTATUS_TXCH4INT_Mask (unsigned int)(0x1) 
-#define NTN_INTC_MACSTATUS_TXCH3INT_Mask (unsigned int)(0x1) 
-#define NTN_INTC_MACSTATUS_TXCH2INT_Mask (unsigned int)(0x1) 
-#define NTN_INTC_MACSTATUS_TXCH1INT_Mask (unsigned int)(0x1) 
+#define NTN_INTC_MACSTATUS_TXCH4INT_Mask (unsigned int)(0x1)
+#define NTN_INTC_MACSTATUS_TXCH3INT_Mask (unsigned int)(0x1)
+#define NTN_INTC_MACSTATUS_TXCH2INT_Mask (unsigned int)(0x1)
+#define NTN_INTC_MACSTATUS_TXCH1INT_Mask (unsigned int)(0x1)
 #define NTN_INTC_MACSTATUS_TXCH0INT_Mask (unsigned int)(0x1)
 
-#define NTN_INTC_MACSTATUS_RXCH5INT_StartPos (unsigned int)(21) 
-#define NTN_INTC_MACSTATUS_RXCH4INT_StartPos (unsigned int)(20) 
-#define NTN_INTC_MACSTATUS_RXCH3INT_StartPos (unsigned int)(19) 
-#define NTN_INTC_MACSTATUS_RXCH2INT_StartPos (unsigned int)(18) 
-#define NTN_INTC_MACSTATUS_RXCH1INT_StartPos (unsigned int)(17) 
-#define NTN_INTC_MACSTATUS_RXCH0INT_StartPos (unsigned int)(16) 
+#define NTN_INTC_MACSTATUS_RXCH5INT_StartPos (unsigned int)(21)
+#define NTN_INTC_MACSTATUS_RXCH4INT_StartPos (unsigned int)(20)
+#define NTN_INTC_MACSTATUS_RXCH3INT_StartPos (unsigned int)(19)
+#define NTN_INTC_MACSTATUS_RXCH2INT_StartPos (unsigned int)(18)
+#define NTN_INTC_MACSTATUS_RXCH1INT_StartPos (unsigned int)(17)
+#define NTN_INTC_MACSTATUS_RXCH0INT_StartPos (unsigned int)(16)
 
-#define NTN_INTC_MACSTATUS_TXCH4INT_StartPos (unsigned int)(4) 
-#define NTN_INTC_MACSTATUS_TXCH3INT_StartPos (unsigned int)(3) 
-#define NTN_INTC_MACSTATUS_TXCH2INT_StartPos (unsigned int)(2) 
-#define NTN_INTC_MACSTATUS_TXCH1INT_StartPos (unsigned int)(1) 
+#define NTN_INTC_MACSTATUS_TXCH4INT_StartPos (unsigned int)(4)
+#define NTN_INTC_MACSTATUS_TXCH3INT_StartPos (unsigned int)(3)
+#define NTN_INTC_MACSTATUS_TXCH2INT_StartPos (unsigned int)(2)
+#define NTN_INTC_MACSTATUS_TXCH1INT_StartPos (unsigned int)(1)
 #define NTN_INTC_MACSTATUS_TXCH0INT_StartPos (unsigned int)(0)
 
 #define NTN_INTC_MACSTATUS_TXCHINT_Mask (unsigned int)(0x1)
@@ -41237,10 +41238,10 @@ SET_BITS(TX_CONTEXT_DESC_TDES2_SVT_HBIT_POS, TX_CONTEXT_DESC_TDES2_SVT_LBIT_POS,
 /******************************************************************************/
 /**                          Neutrino PCIe registers                         **/
 /******************************************************************************/
-#define NTN_PCIE_RANGE00_UP_OFFSET_RgOffAddr  ((PCIE_BASE_ADDRESS + 0x6200))    
-#define NTN_PCIE_RANGE00_EN_RgOffAddr         ((PCIE_BASE_ADDRESS + 0x6204))    
-#define NTN_PCIE_RANGE00_UP_RPLC_RgOffAddr    ((PCIE_BASE_ADDRESS + 0x6208))    
-#define NTN_PCIE_RANGE00_WIDTH_RgOffAddr      ((PCIE_BASE_ADDRESS + 0x620C))    
+#define NTN_PCIE_RANGE00_UP_OFFSET_RgOffAddr  ((PCIE_BASE_ADDRESS + 0x6200))
+#define NTN_PCIE_RANGE00_EN_RgOffAddr         ((PCIE_BASE_ADDRESS + 0x6204))
+#define NTN_PCIE_RANGE00_UP_RPLC_RgOffAddr    ((PCIE_BASE_ADDRESS + 0x6208))
+#define NTN_PCIE_RANGE00_WIDTH_RgOffAddr      ((PCIE_BASE_ADDRESS + 0x620C))
 
 #define NTN_PCIE_RANGE00_UP_OFFSET_RgWr(data) do {\
         ntn_write( NTN_PCIE_RANGE00_UP_OFFSET_RgOffAddr, (u32)data);\
@@ -41303,7 +41304,7 @@ enum GmacGmiiData
         GmiiDataMask    = 0x0000FFFF,     /* GMII Data                                          15:0    RW      0000H   */
 };
 
-/* Below is "88E1011/88E1011S Integrated 10/100/1000 Gigabit Ethernet Transceiver" 
+/* Below is "88E1011/88E1011S Integrated 10/100/1000 Gigabit Ethernet Transceiver"
  *  * Register and their layouts. This Phy has been used in the Dot Aster GMAC Phy daughter.
  *   * Since the Phy register map is standard, this map hardly changes to a different Ppy
  *    */
@@ -41511,51 +41512,51 @@ typedef struct DmaDescStruct
 
 
 /*DmaControl        = 0x0018,     CSR6 - Dma Operation Mode Register                */
-enum DmaControlReg        
-{ 
+enum DmaControlReg
+{
 	DmaDisableDropTcpCs	  = 0x04000000,   /* (DT) Dis. drop. of tcp/ip CS error frames        26      RW        0       */
 
 	DmaStoreAndForward      = 0x00200000,   /* (SF)Store and forward                            21      RW        0       */
-	DmaFlushTxFifo          = 0x00100000,   /* (FTF)Tx FIFO controller is reset to default      20      RW        0       */ 
+	DmaFlushTxFifo          = 0x00100000,   /* (FTF)Tx FIFO controller is reset to default      20      RW        0       */
 
-	DmaTxThreshCtrl         = 0x0001C000,   /* (TTC)Controls thre Threh of MTL tx Fifo          16:14   RW                */ 
-	DmaTxThreshCtrl16       = 0x0001C000,   /* (TTC)Controls thre Threh of MTL tx Fifo 16       16:14   RW                */ 
-	DmaTxThreshCtrl24       = 0x00018000,   /* (TTC)Controls thre Threh of MTL tx Fifo 24       16:14   RW                */ 
-	DmaTxThreshCtrl32       = 0x00014000,   /* (TTC)Controls thre Threh of MTL tx Fifo 32       16:14   RW                */ 
-	DmaTxThreshCtrl40       = 0x00010000,   /* (TTC)Controls thre Threh of MTL tx Fifo 40       16:14   RW                */   
-	DmaTxThreshCtrl256      = 0x0000c000,   /* (TTC)Controls thre Threh of MTL tx Fifo 256      16:14   RW                */   
-	DmaTxThreshCtrl192      = 0x00008000,   /* (TTC)Controls thre Threh of MTL tx Fifo 192      16:14   RW                */   
-	DmaTxThreshCtrl128      = 0x00004000,   /* (TTC)Controls thre Threh of MTL tx Fifo 128      16:14   RW                */   
-	DmaTxThreshCtrl64       = 0x00000000,   /* (TTC)Controls thre Threh of MTL tx Fifo 64       16:14   RW        000     */ 
+	DmaTxThreshCtrl         = 0x0001C000,   /* (TTC)Controls thre Threh of MTL tx Fifo          16:14   RW                */
+	DmaTxThreshCtrl16       = 0x0001C000,   /* (TTC)Controls thre Threh of MTL tx Fifo 16       16:14   RW                */
+	DmaTxThreshCtrl24       = 0x00018000,   /* (TTC)Controls thre Threh of MTL tx Fifo 24       16:14   RW                */
+	DmaTxThreshCtrl32       = 0x00014000,   /* (TTC)Controls thre Threh of MTL tx Fifo 32       16:14   RW                */
+	DmaTxThreshCtrl40       = 0x00010000,   /* (TTC)Controls thre Threh of MTL tx Fifo 40       16:14   RW                */
+	DmaTxThreshCtrl256      = 0x0000c000,   /* (TTC)Controls thre Threh of MTL tx Fifo 256      16:14   RW                */
+	DmaTxThreshCtrl192      = 0x00008000,   /* (TTC)Controls thre Threh of MTL tx Fifo 192      16:14   RW                */
+	DmaTxThreshCtrl128      = 0x00004000,   /* (TTC)Controls thre Threh of MTL tx Fifo 128      16:14   RW                */
+	DmaTxThreshCtrl64       = 0x00000000,   /* (TTC)Controls thre Threh of MTL tx Fifo 64       16:14   RW        000     */
 
 	DmaTxStart              = 0x00002000,   /* (ST)Start/Stop transmission                      13      RW        0       */
 
-	DmaRxFlowCtrlDeact      = 0x00401800,   /* (RFD)Rx flow control deact. threhold             [22]:12:11   RW                 */ 
-	DmaRxFlowCtrlDeact1K    = 0x00000000,   /* (RFD)Rx flow control deact. threhold (1kbytes)   [22]:12:11   RW        00       */ 
-	DmaRxFlowCtrlDeact2K    = 0x00000800,   /* (RFD)Rx flow control deact. threhold (2kbytes)   [22]:12:11   RW                 */ 
-	DmaRxFlowCtrlDeact3K    = 0x00001000,   /* (RFD)Rx flow control deact. threhold (3kbytes)   [22]:12:11   RW                 */ 
-	DmaRxFlowCtrlDeact4K    = 0x00001800,   /* (RFD)Rx flow control deact. threhold (4kbytes)   [22]:12:11   RW                 */ 	
-	DmaRxFlowCtrlDeact5K    = 0x00400000,   /* (RFD)Rx flow control deact. threhold (4kbytes)   [22]:12:11   RW                 */ 	
-	DmaRxFlowCtrlDeact6K    = 0x00400800,   /* (RFD)Rx flow control deact. threhold (4kbytes)   [22]:12:11   RW                 */ 	
-	DmaRxFlowCtrlDeact7K    = 0x00401000,   /* (RFD)Rx flow control deact. threhold (4kbytes)   [22]:12:11   RW                 */ 	
+	DmaRxFlowCtrlDeact      = 0x00401800,   /* (RFD)Rx flow control deact. threhold             [22]:12:11   RW                 */
+	DmaRxFlowCtrlDeact1K    = 0x00000000,   /* (RFD)Rx flow control deact. threhold (1kbytes)   [22]:12:11   RW        00       */
+	DmaRxFlowCtrlDeact2K    = 0x00000800,   /* (RFD)Rx flow control deact. threhold (2kbytes)   [22]:12:11   RW                 */
+	DmaRxFlowCtrlDeact3K    = 0x00001000,   /* (RFD)Rx flow control deact. threhold (3kbytes)   [22]:12:11   RW                 */
+	DmaRxFlowCtrlDeact4K    = 0x00001800,   /* (RFD)Rx flow control deact. threhold (4kbytes)   [22]:12:11   RW                 */
+	DmaRxFlowCtrlDeact5K    = 0x00400000,   /* (RFD)Rx flow control deact. threhold (4kbytes)   [22]:12:11   RW                 */
+	DmaRxFlowCtrlDeact6K    = 0x00400800,   /* (RFD)Rx flow control deact. threhold (4kbytes)   [22]:12:11   RW                 */
+	DmaRxFlowCtrlDeact7K    = 0x00401000,   /* (RFD)Rx flow control deact. threhold (4kbytes)   [22]:12:11   RW                 */
 
-	DmaRxFlowCtrlAct        = 0x00800600,   /* (RFA)Rx flow control Act. threhold              [23]:10:09   RW                 */ 
-	DmaRxFlowCtrlAct1K      = 0x00000000,   /* (RFA)Rx flow control Act. threhold (1kbytes)    [23]:10:09   RW        00       */ 
-	DmaRxFlowCtrlAct2K      = 0x00000200,   /* (RFA)Rx flow control Act. threhold (2kbytes)    [23]:10:09   RW                 */ 
-	DmaRxFlowCtrlAct3K      = 0x00000400,   /* (RFA)Rx flow control Act. threhold (3kbytes)    [23]:10:09   RW                 */ 
-	DmaRxFlowCtrlAct4K      = 0x00000300,   /* (RFA)Rx flow control Act. threhold (4kbytes)    [23]:10:09   RW                 */ 	
-	DmaRxFlowCtrlAct5K      = 0x00800000,   /* (RFA)Rx flow control Act. threhold (5kbytes)    [23]:10:09   RW                 */ 	
-	DmaRxFlowCtrlAct6K      = 0x00800200,   /* (RFA)Rx flow control Act. threhold (6kbytes)    [23]:10:09   RW                 */ 	
-	DmaRxFlowCtrlAct7K      = 0x00800400,   /* (RFA)Rx flow control Act. threhold (7kbytes)    [23]:10:09   RW                 */ 	
+	DmaRxFlowCtrlAct        = 0x00800600,   /* (RFA)Rx flow control Act. threhold              [23]:10:09   RW                 */
+	DmaRxFlowCtrlAct1K      = 0x00000000,   /* (RFA)Rx flow control Act. threhold (1kbytes)    [23]:10:09   RW        00       */
+	DmaRxFlowCtrlAct2K      = 0x00000200,   /* (RFA)Rx flow control Act. threhold (2kbytes)    [23]:10:09   RW                 */
+	DmaRxFlowCtrlAct3K      = 0x00000400,   /* (RFA)Rx flow control Act. threhold (3kbytes)    [23]:10:09   RW                 */
+	DmaRxFlowCtrlAct4K      = 0x00000300,   /* (RFA)Rx flow control Act. threhold (4kbytes)    [23]:10:09   RW                 */
+	DmaRxFlowCtrlAct5K      = 0x00800000,   /* (RFA)Rx flow control Act. threhold (5kbytes)    [23]:10:09   RW                 */
+	DmaRxFlowCtrlAct6K      = 0x00800200,   /* (RFA)Rx flow control Act. threhold (6kbytes)    [23]:10:09   RW                 */
+	DmaRxFlowCtrlAct7K      = 0x00800400,   /* (RFA)Rx flow control Act. threhold (7kbytes)    [23]:10:09   RW                 */
 
-	DmaRxThreshCtrl         = 0x00000018,   /* (RTC)Controls thre Threh of MTL rx Fifo          4:3   RW                */ 
-	DmaRxThreshCtrl64       = 0x00000000,   /* (RTC)Controls thre Threh of MTL tx Fifo 64       4:3   RW                */ 
-	DmaRxThreshCtrl32       = 0x00000008,   /* (RTC)Controls thre Threh of MTL tx Fifo 32       4:3   RW                */ 
-	DmaRxThreshCtrl96       = 0x00000010,   /* (RTC)Controls thre Threh of MTL tx Fifo 96       4:3   RW                */ 
-	DmaRxThreshCtrl128      = 0x00000018,   /* (RTC)Controls thre Threh of MTL tx Fifo 128      4:3   RW                */ 
+	DmaRxThreshCtrl         = 0x00000018,   /* (RTC)Controls thre Threh of MTL rx Fifo          4:3   RW                */
+	DmaRxThreshCtrl64       = 0x00000000,   /* (RTC)Controls thre Threh of MTL tx Fifo 64       4:3   RW                */
+	DmaRxThreshCtrl32       = 0x00000008,   /* (RTC)Controls thre Threh of MTL tx Fifo 32       4:3   RW                */
+	DmaRxThreshCtrl96       = 0x00000010,   /* (RTC)Controls thre Threh of MTL tx Fifo 96       4:3   RW                */
+	DmaRxThreshCtrl128      = 0x00000018,   /* (RTC)Controls thre Threh of MTL tx Fifo 128      4:3   RW                */
 
-	DmaEnHwFlowCtrl         = 0x00000100,   /* (EFC)Enable HW flow control                      8       RW                 */ 
-	DmaDisHwFlowCtrl        = 0x00000000,   /* Disable HW flow control                                            0        */ 
+	DmaEnHwFlowCtrl         = 0x00000100,   /* (EFC)Enable HW flow control                      8       RW                 */
+	DmaDisHwFlowCtrl        = 0x00000000,   /* Disable HW flow control                                            0        */
 
 	DmaFwdErrorFrames       = 0x00000080,   /* (FEF)Forward error frames                        7       RW        0       */
 	DmaFwdUnderSzFrames     = 0x00000040,   /* (FUF)Forward undersize frames                    6       RW        0       */
@@ -41582,7 +41583,7 @@ enum GmacTSControlReg
 	   10                  NA            0              SYNC, FOLLOW_UP, DELAY_REQ, DELAY_RESP
 	   10                  NA            1              SYNC, FOLLOW_UP
 	   11                  NA            0              SYNC, FOLLOW_UP, DELAY_REQ, DELAY_RESP, PDELAY_REQ, PDELAY_RESP
-	   11                  NA            1              SYNC, PDELAY_REQ, PDELAY_RESP        
+	   11                  NA            1              SYNC, PDELAY_REQ, PDELAY_RESP
 	   */
 
 	GmacTSMSTRENA		= 0x00008000,	    /* 	Ena TS Snapshot for Master Messages   			15            RW         0     	*/
