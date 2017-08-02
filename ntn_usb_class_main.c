@@ -2055,7 +2055,6 @@ static int neutrino_bind(struct usbnet *dev, struct usb_interface *intf)
 	dev->rx_urb_size = RX_URB_SIZE;
 	dev->net->flags |= IFF_ALLMULTI;
 
-#if 1
 #if LINUX_VERSION_CODE < KERNEL_VERSION(2, 6, 30)
 	dev->net->do_ioctl = neutrino_ioctl;
 	dev->net->set_mac_address = neutrino_set_mac_addr;
@@ -2073,16 +2072,19 @@ static int neutrino_bind(struct usbnet *dev, struct usb_interface *intf)
 #if LINUX_VERSION_CODE > KERNEL_VERSION(2, 6, 22)
 	dev->net->features |= NETIF_F_IPV6_CSUM;
 #endif
-	dev->net->features |= NETIF_F_SG | NETIF_F_TSO;
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(2, 6, 39)
-	dev->net->hw_features |= NETIF_F_IP_CSUM;
+	dev->net->hw_features = NETIF_F_IP_CSUM;
 #if LINUX_VERSION_CODE > KERNEL_VERSION(2, 6, 22)
 	dev->net->hw_features |= NETIF_F_IPV6_CSUM;
 #endif
-	dev->net->hw_features |= NETIF_F_SG | NETIF_F_TSO;
 #endif
+
+#ifdef DWC_ETH_QOS_ENABLE_VLAN_TAG
+	dev->net->vlan_features = dev->net->hw_features;
+	DBGPR("vlan_features 0x%16x\n", dev->net->vlan_features);
 #endif
+
 	pdata_phc = priv;
 	device = interface_to_usbdev(intf);
 	getnstimeofday(&now);
@@ -2093,7 +2095,7 @@ static int neutrino_bind(struct usbnet *dev, struct usb_interface *intf)
 	ntn_reg_write(dev, EVBTsCtl, 0x00800025); 
 #else
 	ntn_reg_write(dev, EVBTsCtl, 0x07800725); 
-#endif	
+#endif
 
         getnstimeofday(&now);
         temp2 = (u64)(now.tv_sec * 1000000000);
