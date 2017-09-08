@@ -66,7 +66,6 @@
 #include <linux/mii.h>
 #include <linux/usb.h>
 #include <linux/crc32.h>
-#include <linux/if_vlan.h>
 #include <linux/types.h> 
 #include <linux/device.h>
 #include <linux/time.h>
@@ -87,6 +86,11 @@
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 6, 0)
 #include <uapi/linux/sockios.h>
+#endif
+/* Currently VLAN CTAG Tx/ Rx,  Filtering not enabled.*/
+#if defined(CONFIG_VLAN_8021Q) || defined(CONFIG_VLAN_8021Q_MODULE)
+#include <linux/if_vlan.h>
+#define DWC_ETH_QOS_ENABLE_VLAN_TAG
 #endif
 
 //#define NTN_DRV_TEST_LOOPBACK 1
