@@ -98,6 +98,10 @@ struct ntn_hsic_plt_data {
 	struct platform_device *pldev;
 	struct regulator *ntn_reg_hsic;
 	unsigned int ntn_phy_id;
+	/* Timestamp valid window. AVTP packets are held
+	 * if the timestamp is within the window */
+	unsigned int ntn_timestamp_valid_window_disable;
+	unsigned int ntn_timestamp_valid_window;
 };
 
 typedef struct
@@ -1456,7 +1460,7 @@ static void synopGMAC_linux_cable_unplug_function(void)
 					((priv->Speed == SPEED_10) ? "10Mbps": ((priv->Speed == SPEED_100) ? "100Mbps": "1Gbps")),
 					(priv->DuplexMode == FULLDUPLEX) ? "Full Duplex": "Half Duplex");
 		} else {
-			printk("NTN HSIC Link is Down\n");
+			printk("%s:NTN HSIC Link is Down\n", __func__);
 	    }
     }
 
@@ -1920,7 +1924,6 @@ static const struct net_device_ops neutrino_netdev_ops = {
 };
 #endif
 
-
 static int neutrino_bind(struct usbnet *dev, struct usb_interface *intf)
 {
 	int ret;
@@ -1938,7 +1941,8 @@ static int neutrino_bind(struct usbnet *dev, struct usb_interface *intf)
 	u8 bus_id = 1;
 
 	ntn_pdata.dev = dev;
-	dev->data[0] = (unsigned long)kzalloc(sizeof(struct ntn_data), GFP_KERNEL);
+	dev->data[0] = (unsigned long)kzalloc(sizeof(struct ntn_data),
+							GFP_ATOMIC);
 
 	DBGPR("ntn_dbg: In %s\n", __func__);
 	priv = (struct ntn_data *)dev->data[0];
@@ -2094,7 +2098,24 @@ static int neutrino_bind(struct usbnet *dev, struct usb_interface *intf)
 #ifdef NTN_DRV_TEST_LOOPBACK
 	ntn_reg_write(dev, EVBTsCtl, 0x00800025); 
 #else
-	ntn_reg_write(dev, EVBTsCtl, 0x07800725); 
+	{
+		uint32_t data;
+		/* Default Settings */
+		data = 0x07000725;
+
+		list_for_each_entry(plt_data, &ntn_hsic_plt_data_list, node) {
+			if (plt_data->ntn_timestamp_valid_window_disable)
+				data |= 0x10;
+			else
+				data = ((data & 0xFF00FFFF) | ((plt_data->ntn_timestamp_valid_window & 0xFF)<<16));
+
+			DBGPR("phyid %d ts_window_disable %d ts_window %d\n", plt_data->ntn_phy_id,
+				plt_data->ntn_timestamp_valid_window_disable, plt_data->ntn_timestamp_valid_window);
+		}
+		ntn_reg_write(dev, EVBTsCtl, data);
+		ntn_reg_read(dev, EVBTsCtl, &data);
+		printk(KERN_ALERT "EVBTsCtl = 0x%8x\n", data);
+	}
 #endif
 
         getnstimeofday(&now);
@@ -2444,6 +2465,31 @@ static int neu_hsic_probe(struct platform_device *pdev)
 	}
 
 	if (ret == 0) {
+		ret = of_property_read_u32(dev->of_node,
+			"ntn-timestamp-valid-window-disable",
+			&plt_data->ntn_timestamp_valid_window_disable);
+		if (ret) {
+			printk(KERN_ALERT "%s: Failed to find ntn-timestamp-valid-window-disable",
+					 __func__);
+			plt_data->ntn_timestamp_valid_window_disable =
+					NTN_TIMESTAMP_VALID_WINDOW_DISABLE;
+		}
+
+		ret = of_property_read_u32(dev->of_node,
+			"ntn-timestamp-valid-window",
+			&plt_data->ntn_timestamp_valid_window);
+		if (ret) {
+			printk(KERN_ALERT "%s: Failed to find ntn-timestamp-valid-window",
+					__func__);
+			plt_data->ntn_timestamp_valid_window =
+						NTN_TIMESTAMP_VALID_WINDOW;
+		}
+
+		printk(KERN_INFO "%s: valid-window-disable = %d valid-window = %d",
+			__func__,
+			plt_data->ntn_timestamp_valid_window_disable,
+			plt_data->ntn_timestamp_valid_window);
+
 		ret = usb_register(&neutrino_driver);
 		if (ret < 0) {
 			printk(KERN_ERR "%s: Failed usb_register\n", __func__);

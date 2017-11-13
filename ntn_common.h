@@ -112,7 +112,9 @@
 #define NTN_RX_QUEUE_CNT (NTN_RX_DMA_CH_CNT)
 #define NTN_QUEUE_CNT min(NTN_TX_QUEUE_CNT, NTN_RX_QUEUE_CNT)
 
-#define NTN_PHY_ID			    0x00    /* ntn_tbd: need ntn phy id*/
+# define NTN_PHY_ID			    0x00    /* ntn_tbd: need ntn phy id*/
+#define NTN_TIMESTAMP_VALID_WINDOW          0x04
+#define NTN_TIMESTAMP_VALID_WINDOW_DISABLE  0x01
 
 #define NTN_ACCESS_MAC			0x01   /* Vendor Specific command type to access mac registers */  
 #define NTN_ACCESS_USB			0x02   /* Reserved for future use */ 

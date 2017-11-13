@@ -139,9 +139,9 @@ static int init_status (struct usbnet *dev, struct usb_interface *intf)
 	period = max ((int) dev->status->desc.bInterval,
 		(dev->udev->speed == USB_SPEED_HIGH) ? 7 : 3);
 
-	buf = kmalloc (maxp, GFP_KERNEL);
+	buf = kmalloc(maxp, GFP_ATOMIC);
 	if (buf) {
-		dev->interrupt = usb_alloc_urb (0, GFP_KERNEL);
+		dev->interrupt = usb_alloc_urb(0, GFP_ATOMIC);
 		if (!dev->interrupt) {
 			kfree (buf);
 			return -ENOMEM;
@@ -194,7 +194,6 @@ static enum skb_state defer_bh(struct usbnet *dev, struct sk_buff *skb,
 }
 
 /*-------------------------------------------------------------------------*/
-
 static void ntn_rx_complete (struct urb *urb);
 
 static int ntn_rx_submit (struct usbnet *dev, struct urb *urb, gfp_t flags,
@@ -394,6 +393,7 @@ block:
 	} else {
 		if (state == rx_cleanup)
 			dev->pkt_err++;
+
 		if (dev->pkt_err > 20)
 			set_bit(EVENT_RX_KILL, &dev->flags);
 	}
@@ -592,7 +592,7 @@ fail_halt:
 
 			priv->kevent_pipe_flags &= ~(1 << j);
 			if (netif_running (dev->net))
-				urb = usb_alloc_urb (0, GFP_KERNEL);
+				urb = usb_alloc_urb(0, GFP_ATOMIC);
 			else
 				clear_bit (EVENT_RX_MEMORY, &dev->flags);
 			if (urb != NULL) {
@@ -603,7 +603,7 @@ fail_halt:
 					goto fail_lowmem;
 				}
 
-				if (ntn_rx_submit (dev, urb, GFP_KERNEL,
+				if (ntn_rx_submit(dev, urb, GFP_ATOMIC,
 							pipe[j]) == -ENOLINK)
 					resched = 0;
 				usb_autopm_put_interface(dev->intf);
@@ -768,7 +768,7 @@ static void usbnet_bh (unsigned long param)
 		int	temp = dev->rxq.qlen;
 
 		if (temp < RX_QLEN(dev)) {
-			if (rx_alloc_submit(dev, GFP_KERNEL) == -ENOLINK)
+			if (rx_alloc_submit(dev, GFP_ATOMIC) == -ENOLINK)
 				return;
 			if (temp != dev->rxq.qlen)
 				netif_dbg(dev, link, dev->net,
@@ -977,7 +977,7 @@ ntn_usbnet_probe (struct usb_interface *udev, const struct usb_device_id *prod)
 
 	if (dev->can_dma_sg && !(info->flags & FLAG_SEND_ZLP) &&
 		!(info->flags & FLAG_MULTI_PACKET)) {
-		dev->padding_pkt = kzalloc(1, GFP_KERNEL);
+		dev->padding_pkt = kzalloc(1, GFP_ATOMIC);
 		if (!dev->padding_pkt) {
 			status = -ENOMEM;
 			goto free_urb;
