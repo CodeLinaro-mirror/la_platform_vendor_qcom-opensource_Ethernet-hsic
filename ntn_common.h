@@ -71,7 +71,7 @@
 #include <linux/time.h>
 #include <linux/ptp_clock_kernel.h>
 #include <linux/net_tstamp.h>
-#include <linux/clocksource.h>
+#include <linux/timecounter.h>
 #include <linux/spinlock_types.h>
 #include <linux/semaphore.h>
 
