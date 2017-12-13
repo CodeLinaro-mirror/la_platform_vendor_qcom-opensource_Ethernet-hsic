@@ -174,7 +174,6 @@ static int adjust_systime(unsigned int sec,
        break;
     }
     vy_count++;
-		mdelay(1);
   }
 
   if (add_sub) {
@@ -223,7 +222,6 @@ static int adjust_systime(unsigned int sec,
       break;
     }
     vy_count++;
-		mdelay(1);
   }
   DBGPR("value of TCR in adjust_systime %x\n", varMAC_TCR);
 
@@ -261,7 +259,6 @@ int config_addend(unsigned int data)
       break;
     }
     vy_count++;
-    mdelay(1);
   }
 
   MAC_TAR_RgWr(data);
@@ -280,7 +277,6 @@ int config_addend(unsigned int data)
       break;
     }
     vy_count++;
-    mdelay(1);
   }
   DBGPR("value of TCR in config_addend %x\n", varMAC_TCR);
 
@@ -324,7 +320,6 @@ int init_systime(unsigned int sec,
       break;
     }
     vy_count++;
-    mdelay(1);
   }
   MAC_STSUR_RgWr(sec);
   MAC_STNSUR_RgWr(nsec);
@@ -354,7 +349,6 @@ int init_systime(unsigned int sec,
       break;
     }
     vy_count++;
-    mdelay(1);
   }
 
   return Y_SUCCESS;
@@ -493,9 +487,7 @@ int ntn_ptp_get_time(struct ptp_clock_info *ptp, struct timespec *ts)
 
 //	DBGPR("%s\n", __func__);
 
-	down(&pdata->ptp_mutex);
 	ns = get_systime();
-	up(&pdata->ptp_mutex);
 
 	temp = div_u64_rem(ns, 1000000000ULL, &reminder);
         ts->tv_sec = temp;
