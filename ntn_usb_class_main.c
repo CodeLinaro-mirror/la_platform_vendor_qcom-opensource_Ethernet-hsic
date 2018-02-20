@@ -295,6 +295,11 @@ static void parse_config_file(u8 bus_id)
 	mm_segment_t oldfs;
 	int ret, flags = O_RDONLY, i = 0;
 
+	if (NULL == data) {
+		printk("Using Default MAC Address\n");
+		return;
+	}
+
 	oldfs = get_fs();
 	set_fs(get_ds());
 	filep = filp_open("/etc/ntn_config.ini", flags, 0600);
@@ -305,6 +310,7 @@ static void parse_config_file(u8 bus_id)
 	if(IS_ERR(filep)) {
 		printk( "Mac configuration file not found\n");
 		printk( "Using Default MAC Address\n");
+		kfree(data);
 		return;
 	}
 	else  {
@@ -1606,6 +1612,10 @@ static int neutrino_ioctl(struct net_device *net, struct ifreq *ifr, int cmd)
 			break;
 		/* IOCTL to read GMAC registers */
 		case IOCTL_READ_REGISTER:
+			if (copy_from_user(&reg_rw.addr, &req->addr, sizeof(reg_rw.addr))) {
+				printk(KERN_ERR "copy_from_user error: ifr structure\n");
+				return -EINVAL;
+			}
 			retval = ntn_reg_read(dev, reg_rw.addr, &reg_rw.data);
 
 			if(copy_to_user(ifr->ifr_data, &reg_rw.data, sizeof(reg_rw.data)))
