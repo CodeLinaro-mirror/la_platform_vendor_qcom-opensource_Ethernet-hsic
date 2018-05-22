@@ -314,6 +314,7 @@ static void parse_config_file(u8 bus_id)
 		return;
 	}
 	else  {
+		memset(data, 0, 512);
 		/* Parse the file */
 		ret = file_read(filep, 0, data, 512);
 		for (i = 0; i < MAC_CONFIG_PARAM_NUM; i++) {
@@ -2555,7 +2556,7 @@ static struct platform_driver neutrino_hsic_driver = {
 static int __init neutrino_init(void)
 {
 	int ret = 0;
-	DBGPR("ntn_dbg: In %s\n", __func__);
+	printk(KERN_INFO "ntn_dbg: In %s\n", __func__);
 	INIT_LIST_HEAD(&ntn_hsic_plt_data_list);
 	ret = platform_driver_register(&neutrino_hsic_driver);
 	return ret;
