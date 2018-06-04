@@ -1535,6 +1535,7 @@ u32 message)
 #endif
 {
 	usbnet_suspend(intf, message);
+	cancel_delayed_work_sync(&task);
 	return 0;
 }
 
@@ -1551,6 +1552,7 @@ static int neutrino_resume(struct usb_interface *intf)
 		return ret;   
 	}         
 
+	schedule_delayed_work(&task, msecs_to_jiffies(NTN_PHY_DETECT_INTERVAL));
 	return usbnet_resume(intf);
 }
 
