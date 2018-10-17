@@ -44,6 +44,7 @@
 #include <linux/slab.h>
 #include <linux/kernel.h>
 #include <linux/pm_runtime.h>
+#include <linux/debugfs.h>
 #define DRIVER_VERSION		"22-Aug-2005"
 
 
@@ -86,6 +87,8 @@ static struct workqueue_struct	*usbnet_wq;
 
 /* use ethtool to change the level for any given device */
 static int msg_level = -1;
+
+static struct dentry *debugfs_dir;
 /*-------------------------------------------------------------------------*/
 
 static void intr_complete (struct urb *urb)
@@ -810,8 +813,71 @@ static const struct net_device_ops usbnet_netdev_ops = {
 
 /*-------------------------------------------------------------------------*/
 
-// precondition: never called in_interrupt
 
+static ssize_t ntn_usb_auto_suspend(struct file *file,
+	const char __user *user_buf, size_t count, loff_t *ppos)
+{
+	s8 option = 0;
+	char in_buf[2];
+	unsigned long ret;
+	struct net_device	*net = file->private_data;
+	struct usbnet		*dev = netdev_priv(net);
+	if (sizeof(in_buf) < 2)
+		return -EFAULT;
+
+	ret = copy_from_user(in_buf, user_buf, 1);
+	if (ret)
+		return -EFAULT;
+
+	in_buf[1] = '\0';
+	if (kstrtos8(in_buf, 0, &option))
+		return -EFAULT;
+
+	if (option == 1 ) {
+		usb_autopm_put_interface(dev->intf);
+		printk( "ntn_suspend enabled\n");
+	}
+	else if (option == 0) {
+		usb_autopm_get_interface(dev->intf);
+		printk( "ntn_suspend disabled\n");
+	}
+
+	return count;
+}
+
+static const struct file_operations fops_ntn_suspend_en = {
+	.write = ntn_usb_auto_suspend,
+	.open = simple_open,
+	.owner = THIS_MODULE,
+};
+
+int ntn_usbnet_create_debugfs(struct net_device *net)
+{
+	//struct DWC_ETH_QOS_prv_ipa_data *ntn_ipa = &pdata->prv_ipa;
+	static struct dentry *stats = NULL;
+	if(!net) {
+		printk( "Null Param %s \n", __func__);
+		return -1;
+	}
+
+	debugfs_dir = debugfs_create_dir("eth", NULL);
+	if (!debugfs_dir) {
+		printk( "Cannot create debugfs dir %d \n", (int)debugfs_dir);
+		return -ENOMEM;
+	}
+
+	stats = debugfs_create_file("ntn_suspend", (S_IRUSR|S_IWUSR),
+				debugfs_dir, net, &fops_ntn_suspend_en);
+	if (!stats || IS_ERR(stats)) {
+		printk( "Cannot create debugfs ntn_suspend %d \n", (int)stats);
+		goto fail;
+	}
+	return 0;
+
+fail:
+	debugfs_remove_recursive(debugfs_dir);
+	return -ENOMEM;
+}
 static struct device_type wlan_type = {
 	.name	= "wlan",
 };
@@ -837,6 +903,7 @@ ntn_usbnet_probe (struct usb_interface *udev, const struct usb_device_id *prod)
 	if (!driver->supports_autosuspend) {
 		driver->supports_autosuspend = 1;
 		pm_runtime_enable(&udev->dev);
+		pm_runtime_allow(&udev->dev);
 	}
 
 	name = udev->dev.driver->name;
@@ -1002,6 +1069,9 @@ ntn_usbnet_probe (struct usb_interface *udev, const struct usb_device_id *prod)
 	if (dev->driver_info->flags & FLAG_LINK_INTR)
 		usbnet_link_change(dev, 0, 0);
 
+	if (!ntn_usbnet_create_debugfs( net)) {
+		printk(KERN_DEBUG "debugfs entry for ntn suspend failed");
+	}
 	return 0;
 free_padding_pkt:
 	kfree(dev->padding_pkt);
