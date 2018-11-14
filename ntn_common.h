@@ -269,6 +269,111 @@
 #define AVBCTL_PIPE_IDX   2
 #define GPTP_PIPE_IDX     3
 
+
+
+/* structure to hold MMC values */
+struct DWC_ETH_QOS_mmc_counters {
+	/* MMC TX counters */
+	u32 mmc_tx_octetcount_gb;
+	u32 mmc_tx_framecount_gb;
+	u32 mmc_tx_broadcastframe_g;
+	u32 mmc_tx_multicastframe_g;
+	u32 mmc_tx_64_octets_gb;
+	u32 mmc_tx_65_to_127_octets_gb;
+	u32 mmc_tx_128_to_255_octets_gb;
+	u32 mmc_tx_256_to_511_octets_gb;
+	u32 mmc_tx_512_to_1023_octets_gb;
+	u32 mmc_tx_1024_to_max_octets_gb;
+	u32 mmc_tx_unicast_gb;
+	u32 mmc_tx_multicast_gb;
+	u32 mmc_tx_broadcast_gb;
+	u32 mmc_tx_underflow_error;
+	u32 mmc_tx_singlecol_g;
+	u32 mmc_tx_multicol_g;
+	u32 mmc_tx_deferred;
+	u32 mmc_tx_latecol;
+	u32 mmc_tx_exesscol;
+	u32 mmc_tx_carrier_error;
+	u32 mmc_tx_octetcount_g;
+	u32 mmc_tx_framecount_g;
+	u32 mmc_tx_excessdef;
+	u32 mmc_tx_pause_frame;
+	u32 mmc_tx_vlan_frame_g;
+	u32 mmc_tx_osize_frame_g;
+
+	/* MMC RX counters */
+	u32 mmc_rx_framecount_gb;
+	u32 mmc_rx_octetcount_gb;
+	u32 mmc_rx_octetcount_g;
+	u32 mmc_rx_broadcastframe_g;
+	u32 mmc_rx_multicastframe_g;
+	u32 mmc_rx_crc_errror;
+	u32 mmc_rx_align_error;
+	u32 mmc_rx_run_error;
+	u32 mmc_rx_jabber_error;
+	u32 mmc_rx_undersize_g;
+	u32 mmc_rx_oversize_g;
+	u32 mmc_rx_64_octets_gb;
+	u32 mmc_rx_65_to_127_octets_gb;
+	u32 mmc_rx_128_to_255_octets_gb;
+	u32 mmc_rx_256_to_511_octets_gb;
+	u32 mmc_rx_512_to_1023_octets_gb;
+	u32 mmc_rx_1024_to_max_octets_gb;
+	u32 mmc_rx_unicast_g;
+	u32 mmc_rx_length_error;
+	u32 mmc_rx_outofrangetype;
+	u32 mmc_rx_pause_frames;
+	u32 mmc_rx_fifo_overflow;
+	u32 mmc_rx_vlan_frames_gb;
+	u32 mmc_rx_watchdog_error;
+	u32 mmc_rx_receive_error;
+	u32 mmc_rx_ctrl_frames_g;
+
+	/* IPC */
+	u32 mmc_rx_ipc_intr_mask;
+	u32 mmc_rx_ipc_intr;
+
+	/* IPv4 */
+	u32 mmc_rx_ipv4_gd;
+	u32 mmc_rx_ipv4_hderr;
+	u32 mmc_rx_ipv4_nopay;
+	u32 mmc_rx_ipv4_frag;
+	u32 mmc_rx_ipv4_udsbl;
+
+	/* IPV6 */
+	u32 mmc_rx_ipv6_gd_octets;
+	u32 mmc_rx_ipv6_hderr_octets;
+	u32 mmc_rx_ipv6_nopay_octets;
+
+	/* Protocols */
+	u32 mmc_rx_udp_gd;
+	u32 mmc_rx_udp_err;
+	u32 mmc_rx_tcp_gd;
+	u32 mmc_rx_tcp_err;
+	u32 mmc_rx_icmp_gd;
+	u32 mmc_rx_icmp_err;
+
+	/* IPv4 */
+	u32 mmc_rx_ipv4_gd_octets;
+	u32 mmc_rx_ipv4_hderr_octets;
+	u32 mmc_rx_ipv4_nopay_octets;
+	u32 mmc_rx_ipv4_frag_octets;
+	u32 mmc_rx_ipv4_udsbl_octets;
+
+	/* IPV6 */
+	u32 mmc_rx_ipv6_gd;
+	u32 mmc_rx_ipv6_hderr;
+	u32 mmc_rx_ipv6_nopay;
+
+	/* Protocols */
+	u32 mmc_rx_udp_gd_octets;
+	u32 mmc_rx_udp_err_octets;
+	u32 mmc_rx_tcp_gd_octets;
+	u32 mmc_rx_tcp_err_octets;
+	u32 mmc_rx_icmp_gd_octets;
+	u32 mmc_rx_icmp_err_octets;
+};
+
 /******************************************************************************/
 //ntn private data structure  
 struct ntn_data {
@@ -304,6 +409,7 @@ struct ntn_data {
 //    void         (*ntn_ptp)(struct usbnet *dev, struct sk_buff *skb);
 	unsigned int l2_filtering_mode; /* 0 - if perfect and 1 - if hash filtering */
 	unsigned int MAC_Packet_Filter;
+	struct DWC_ETH_QOS_mmc_counters mmc;
 } __attribute__ ((packed));
 
 // AVB Ether Type 
