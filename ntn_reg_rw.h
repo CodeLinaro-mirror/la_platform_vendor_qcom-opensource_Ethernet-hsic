@@ -62,5 +62,6 @@ int ntn_reg_write_async(struct usbnet *dev, u32 addr, u32 val);
 void ntn_reg_set_bits(struct usbnet *dev, u32 addr, u32 bit_pos);
 void ntn_reg_clear_bits(struct usbnet *dev, u32 addr, u32 bit_pos);
 bool ntn_reg_check_bits(struct usbnet *dev, u32 addr, u32 bit_pos);
+u32 ntn_read_value(struct usbnet *dev, u32 addr);
 
 #endif //__NTN_REG_RW_H

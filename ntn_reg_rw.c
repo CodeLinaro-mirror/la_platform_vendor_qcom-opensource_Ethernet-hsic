@@ -244,3 +244,17 @@ bool ntn_reg_check_bits(struct usbnet *dev, u32 addr, u32 bit_pos)
     if(data)  return true;
     else	  return false;
 }
+
+u32 ntn_read_value(struct usbnet *dev, u32 addr)
+{
+	u32 data = 0;
+	int ret = 0;
+
+	ret = ntn_reg_read(dev, addr, &data);
+	if(ret < 0){
+		printk("ERROR: ntn_read_value: failed. Addr: 0x%x, data: 0x%x.\n", addr, data);
+		return -1;
+	}
+
+	return data;
+}
