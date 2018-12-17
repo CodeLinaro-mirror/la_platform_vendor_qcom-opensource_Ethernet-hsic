@@ -136,6 +136,231 @@ static const mac_config_param_list_t mac_param_list[] = {
 };
 static u8 mac_addr[MAC_CONFIG_ADR_LEN]  = DEFAULT_MAC_ADDRESS;
 
+
+struct DWC_ETH_MMC_stats {
+	char stat_string[ETH_GSTRING_LEN];
+	int sizeof_stat;
+	int stat_offset;
+};
+
+/* HW MAC Management counters (if supported) */
+#define DWC_ETH_MMC_STAT(m)	\
+	{ #m, FIELD_SIZEOF(struct DWC_ETH_QOS_mmc_counters, m),	\
+	offsetof(struct ntn_data, mmc.m)}
+
+static const struct DWC_ETH_MMC_stats DWC_ETH_mmc[] = {
+	/* MMC TX counters */
+	DWC_ETH_MMC_STAT(mmc_tx_octetcount_gb),
+	DWC_ETH_MMC_STAT(mmc_tx_framecount_gb),
+	DWC_ETH_MMC_STAT(mmc_tx_broadcastframe_g),
+	DWC_ETH_MMC_STAT(mmc_tx_multicastframe_g),
+	DWC_ETH_MMC_STAT(mmc_tx_64_octets_gb),
+	DWC_ETH_MMC_STAT(mmc_tx_65_to_127_octets_gb),
+	DWC_ETH_MMC_STAT(mmc_tx_128_to_255_octets_gb),
+	DWC_ETH_MMC_STAT(mmc_tx_256_to_511_octets_gb),
+	DWC_ETH_MMC_STAT(mmc_tx_512_to_1023_octets_gb),
+	DWC_ETH_MMC_STAT(mmc_tx_1024_to_max_octets_gb),
+	DWC_ETH_MMC_STAT(mmc_tx_unicast_gb),
+	DWC_ETH_MMC_STAT(mmc_tx_multicast_gb),
+	DWC_ETH_MMC_STAT(mmc_tx_broadcast_gb),
+	DWC_ETH_MMC_STAT(mmc_tx_underflow_error),
+	DWC_ETH_MMC_STAT(mmc_tx_singlecol_g),
+	DWC_ETH_MMC_STAT(mmc_tx_multicol_g),
+	DWC_ETH_MMC_STAT(mmc_tx_deferred),
+	DWC_ETH_MMC_STAT(mmc_tx_latecol),
+	DWC_ETH_MMC_STAT(mmc_tx_exesscol),
+	DWC_ETH_MMC_STAT(mmc_tx_carrier_error),
+	DWC_ETH_MMC_STAT(mmc_tx_octetcount_g),
+	DWC_ETH_MMC_STAT(mmc_tx_framecount_g),
+	DWC_ETH_MMC_STAT(mmc_tx_excessdef),
+	DWC_ETH_MMC_STAT(mmc_tx_pause_frame),
+	DWC_ETH_MMC_STAT(mmc_tx_vlan_frame_g),
+	DWC_ETH_MMC_STAT(mmc_tx_osize_frame_g),
+
+	/* MMC RX counters */
+	DWC_ETH_MMC_STAT(mmc_rx_framecount_gb),
+	DWC_ETH_MMC_STAT(mmc_rx_octetcount_gb),
+	DWC_ETH_MMC_STAT(mmc_rx_octetcount_g),
+	DWC_ETH_MMC_STAT(mmc_rx_broadcastframe_g),
+	DWC_ETH_MMC_STAT(mmc_rx_multicastframe_g),
+	DWC_ETH_MMC_STAT(mmc_rx_crc_errror),
+	DWC_ETH_MMC_STAT(mmc_rx_align_error),
+	DWC_ETH_MMC_STAT(mmc_rx_run_error),
+	DWC_ETH_MMC_STAT(mmc_rx_jabber_error),
+	DWC_ETH_MMC_STAT(mmc_rx_undersize_g),
+	DWC_ETH_MMC_STAT(mmc_rx_oversize_g),
+	DWC_ETH_MMC_STAT(mmc_rx_64_octets_gb),
+	DWC_ETH_MMC_STAT(mmc_rx_65_to_127_octets_gb),
+	DWC_ETH_MMC_STAT(mmc_rx_128_to_255_octets_gb),
+	DWC_ETH_MMC_STAT(mmc_rx_256_to_511_octets_gb),
+	DWC_ETH_MMC_STAT(mmc_rx_512_to_1023_octets_gb),
+	DWC_ETH_MMC_STAT(mmc_rx_1024_to_max_octets_gb),
+	DWC_ETH_MMC_STAT(mmc_rx_unicast_g),
+	DWC_ETH_MMC_STAT(mmc_rx_length_error),
+	DWC_ETH_MMC_STAT(mmc_rx_outofrangetype),
+	DWC_ETH_MMC_STAT(mmc_rx_pause_frames),
+	DWC_ETH_MMC_STAT(mmc_rx_fifo_overflow),
+	DWC_ETH_MMC_STAT(mmc_rx_vlan_frames_gb),
+	DWC_ETH_MMC_STAT(mmc_rx_watchdog_error),
+	DWC_ETH_MMC_STAT(mmc_rx_receive_error),
+	DWC_ETH_MMC_STAT(mmc_rx_ctrl_frames_g),
+
+	/* IPC */
+	DWC_ETH_MMC_STAT(mmc_rx_ipc_intr_mask),
+	DWC_ETH_MMC_STAT(mmc_rx_ipc_intr),
+
+	/* IPv4 */
+	DWC_ETH_MMC_STAT(mmc_rx_ipv4_gd),
+	DWC_ETH_MMC_STAT(mmc_rx_ipv4_hderr),
+	DWC_ETH_MMC_STAT(mmc_rx_ipv4_nopay),
+	DWC_ETH_MMC_STAT(mmc_rx_ipv4_frag),
+	DWC_ETH_MMC_STAT(mmc_rx_ipv4_udsbl),
+
+	/* IPV6 */
+	DWC_ETH_MMC_STAT(mmc_rx_ipv6_gd),
+	DWC_ETH_MMC_STAT(mmc_rx_ipv6_hderr),
+	DWC_ETH_MMC_STAT(mmc_rx_ipv6_nopay),
+
+	/* Protocols */
+	DWC_ETH_MMC_STAT(mmc_rx_udp_gd),
+	DWC_ETH_MMC_STAT(mmc_rx_udp_err),
+	DWC_ETH_MMC_STAT(mmc_rx_tcp_gd),
+	DWC_ETH_MMC_STAT(mmc_rx_tcp_err),
+	DWC_ETH_MMC_STAT(mmc_rx_icmp_gd),
+	DWC_ETH_MMC_STAT(mmc_rx_icmp_err),
+
+	/* IPv4 */
+	DWC_ETH_MMC_STAT(mmc_rx_ipv4_gd_octets),
+	DWC_ETH_MMC_STAT(mmc_rx_ipv4_hderr_octets),
+	DWC_ETH_MMC_STAT(mmc_rx_ipv4_nopay_octets),
+	DWC_ETH_MMC_STAT(mmc_rx_ipv4_frag_octets),
+	DWC_ETH_MMC_STAT(mmc_rx_ipv4_udsbl_octets),
+
+	/* IPV6 */
+	DWC_ETH_MMC_STAT(mmc_rx_ipv6_gd_octets),
+	DWC_ETH_MMC_STAT(mmc_rx_ipv6_hderr_octets),
+	DWC_ETH_MMC_STAT(mmc_rx_ipv6_nopay_octets),
+
+	/* Protocols */
+	DWC_ETH_MMC_STAT(mmc_rx_udp_gd_octets),
+	DWC_ETH_MMC_STAT(mmc_rx_udp_err_octets),
+	DWC_ETH_MMC_STAT(mmc_rx_tcp_gd_octets),
+	DWC_ETH_MMC_STAT(mmc_rx_tcp_err_octets),
+	DWC_ETH_MMC_STAT(mmc_rx_icmp_gd_octets),
+	DWC_ETH_MMC_STAT(mmc_rx_icmp_err_octets),
+};
+#define DWC_ETH_MMC_STATS_LEN ARRAY_SIZE(DWC_ETH_mmc)
+
+
+void DWC_ETH_QOS_eth_stats_read(struct usbnet *dev)
+{
+	struct ntn_data *priv = (struct ntn_data *)dev->data[0];
+	struct DWC_ETH_QOS_mmc_counters *mmc = &priv->mmc;
+
+	/* MMC TX counter registers */
+	mmc->mmc_tx_octetcount_gb += ntn_read_value(dev, MMC_TXOCTETCOUNT_GB_RgOffAddr);
+	mmc->mmc_tx_framecount_gb += ntn_read_value(dev, MMC_TXPACKETCOUNT_GB_RgOffAddr);
+	mmc->mmc_tx_broadcastframe_g += ntn_read_value(dev, MMC_TXBROADCASTPACKETS_G_RgOffAddr);
+	mmc->mmc_tx_multicastframe_g += ntn_read_value(dev, MMC_TXMULTICASTPACKETS_G_RgOffAddr);
+	mmc->mmc_tx_64_octets_gb += ntn_read_value(dev, MMC_TX64OCTETS_GB_RgOffAddr);
+	mmc->mmc_tx_65_to_127_octets_gb += ntn_read_value(dev, MMC_TX65TO127OCTETS_GB_RgOffAddr);
+	mmc->mmc_tx_128_to_255_octets_gb += ntn_read_value(dev, MMC_TX128TO255OCTETS_GB_RgOffAddr);
+	mmc->mmc_tx_256_to_511_octets_gb += ntn_read_value(dev, MMC_TX256TO511OCTETS_GB_RgOffAddr);
+	mmc->mmc_tx_512_to_1023_octets_gb += ntn_read_value(dev, MMC_TX512TO1023OCTETS_GB_RgOffAddr);
+	mmc->mmc_tx_1024_to_max_octets_gb += ntn_read_value(dev, MMC_TX1024TOMAXOCTETS_GB_RgOffAddr);
+	mmc->mmc_tx_unicast_gb += ntn_read_value(dev, MMC_TXUNICASTPACKETS_GB_RgOffAddr);
+	mmc->mmc_tx_multicast_gb += ntn_read_value(dev, MMC_TXMULTICASTPACKETS_GB_RgOffAddr);
+	mmc->mmc_tx_broadcast_gb += ntn_read_value(dev, MMC_TXBROADCASTPACKETS_GB_RgOffAddr);
+	mmc->mmc_tx_underflow_error += ntn_read_value(dev, MMC_TXUNDERFLOWERROR_RgOffAddr);
+	mmc->mmc_tx_singlecol_g += ntn_read_value(dev, MMC_TXSINGLECOL_G_RgOffAddr);
+	mmc->mmc_tx_multicol_g += ntn_read_value(dev, MMC_TXMULTICOL_G_RgOffAddr);
+	mmc->mmc_tx_deferred += ntn_read_value(dev, MMC_TXDEFERRED_RgOffAddr);
+	mmc->mmc_tx_latecol += ntn_read_value(dev, MMC_TXLATECOL_RgOffAddr);
+	mmc->mmc_tx_exesscol += ntn_read_value(dev, MMC_TXEXESSCOL_RgOffAddr);
+	mmc->mmc_tx_carrier_error += ntn_read_value(dev, MMC_TXCARRIERERROR_RgOffAddr);
+	mmc->mmc_tx_octetcount_g += ntn_read_value(dev, MMC_TXOCTETCOUNT_G_RgOffAddr);
+	mmc->mmc_tx_framecount_g += ntn_read_value(dev, MMC_TXPACKETSCOUNT_G_RgOffAddr);
+	mmc->mmc_tx_excessdef += ntn_read_value(dev, MMC_TXEXCESSDEF_RgOffAddr);
+	mmc->mmc_tx_pause_frame += ntn_read_value(dev, MMC_TXPAUSEPACKETS_RgOffAddr);
+	mmc->mmc_tx_vlan_frame_g += ntn_read_value(dev, MMC_TXVLANPACKETS_G_RgOffAddr);
+	mmc->mmc_tx_osize_frame_g += ntn_read_value(dev, MMC_TXOVERSIZE_G_RgOffAddr);
+
+	/* MMC RX counter registers */
+	mmc->mmc_rx_framecount_gb += ntn_read_value(dev, MMC_RXPACKETCOUNT_GB_RgOffAddr);
+	mmc->mmc_rx_octetcount_gb += ntn_read_value(dev, MMC_RXOCTETCOUNT_GB_RgOffAddr);
+	mmc->mmc_rx_octetcount_g += ntn_read_value(dev, MMC_RXOCTETCOUNT_G_RgOffAddr);
+	mmc->mmc_rx_broadcastframe_g += ntn_read_value(dev, MMC_RXBROADCASTPACKETS_G_RgOffAddr);
+	mmc->mmc_rx_multicastframe_g += ntn_read_value(dev, MMC_RXMULTICASTPACKETS_G_RgOffAddr);
+	mmc->mmc_rx_crc_errror += ntn_read_value(dev, MMC_RXCRCERROR_RgOffAddr);
+	mmc->mmc_rx_align_error += ntn_read_value(dev, MMC_RXALIGNMENTERROR_RgOffAddr);
+	mmc->mmc_rx_run_error += ntn_read_value(dev, MMC_RXRUNTERROR_RgOffAddr);
+	mmc->mmc_rx_jabber_error += ntn_read_value(dev, MMC_RXJABBERERROR_RgOffAddr);
+	mmc->mmc_rx_undersize_g += ntn_read_value(dev, MMC_RXUNDERSIZE_G_RgOffAddr);
+	mmc->mmc_rx_oversize_g += ntn_read_value(dev, MMC_RXOVERSIZE_G_RgOffAddr);
+	mmc->mmc_rx_64_octets_gb += ntn_read_value(dev, MMC_RX64OCTETS_GB_RgOffAddr);
+	mmc->mmc_rx_65_to_127_octets_gb += ntn_read_value(dev, MMC_RX65TO127OCTETS_GB_RgOffAddr);
+	mmc->mmc_rx_128_to_255_octets_gb += ntn_read_value(dev, MMC_RX128TO255OCTETS_GB_RgOffAddr);
+	mmc->mmc_rx_256_to_511_octets_gb += ntn_read_value(dev, MMC_RX256TO511OCTETS_GB_RgOffAddr);
+	mmc->mmc_rx_512_to_1023_octets_gb += ntn_read_value(dev, MMC_RX512TO1023OCTETS_GB_RgOffAddr);
+	mmc->mmc_rx_1024_to_max_octets_gb += ntn_read_value(dev, MMC_RX1024TOMAXOCTETS_GB_RgOffAddr);
+	mmc->mmc_rx_unicast_g += ntn_read_value(dev, MMC_RXUNICASTPACKETS_G_RgOffAddr);
+	mmc->mmc_rx_length_error += ntn_read_value(dev, MMC_RXLENGTHERROR_RgOffAddr);
+	mmc->mmc_rx_outofrangetype += ntn_read_value(dev, MMC_RXOUTOFRANGETYPE_RgOffAddr);
+	mmc->mmc_rx_pause_frames += ntn_read_value(dev, MMC_RXPAUSEPACKETS_RgOffAddr);
+	mmc->mmc_rx_fifo_overflow += ntn_read_value(dev, MMC_RXFIFOOVERFLOW_RgOffAddr);
+	mmc->mmc_rx_vlan_frames_gb += ntn_read_value(dev, MMC_RXVLANPACKETS_GB_RgOffAddr);
+	mmc->mmc_rx_watchdog_error += ntn_read_value(dev, MMC_RXWATCHDOGERROR_RgOffAddr);
+	mmc->mmc_rx_receive_error += ntn_read_value(dev, MMC_RXRCVERROR_RgOffAddr);
+	mmc->mmc_rx_ctrl_frames_g += ntn_read_value(dev, MMC_RXCTRLPACKETS_G_RgOffAddr);
+
+	/* IPC */
+	mmc->mmc_rx_ipc_intr_mask += ntn_read_value(dev, MMC_IPC_INTR_MASK_RX_RgOffAddr);
+	mmc->mmc_rx_ipc_intr += ntn_read_value(dev, MMC_IPC_INTR_RX_RgOffAddr);
+
+	/* IPv4 */
+	mmc->mmc_rx_ipv4_gd += ntn_read_value(dev, MMC_RXIPV4_GD_PKTS_RgOffAddr);
+	mmc->mmc_rx_ipv4_hderr += ntn_read_value(dev, MMC_RXIPV4_HDRERR_PKTS_RgOffAddr);
+	mmc->mmc_rx_ipv4_nopay += ntn_read_value(dev, MMC_RXIPV4_NOPAY_PKTS_RgOffAddr);
+	mmc->mmc_rx_ipv4_frag += ntn_read_value(dev, MMC_RXIPV4_FRAG_PKTS_RgOffAddr);
+	mmc->mmc_rx_ipv4_udsbl += ntn_read_value(dev, MMC_RXIPV4_UBSBL_PKTS_RgOffAddr);
+
+	/* IPV6 */
+	mmc->mmc_rx_ipv6_gd += ntn_read_value(dev, MMC_RXIPV6_GD_PKTS_RgOffAddr);
+	mmc->mmc_rx_ipv6_hderr += ntn_read_value(dev, MMC_RXIPV6_HDRERR_PKTS_RgOffAddr);
+	mmc->mmc_rx_ipv6_nopay += ntn_read_value(dev, MMC_RXIPV6_NOPAY_PKTS_RgOffAddr);
+
+	/* Protocols */
+	mmc->mmc_rx_udp_gd += ntn_read_value(dev, MMC_RXUDP_GD_PKTS_RgOffAddr);
+	mmc->mmc_rx_udp_err += ntn_read_value(dev, MMC_RXUDP_ERR_PKTS_RgOffAddr);
+	mmc->mmc_rx_tcp_gd += ntn_read_value(dev, MMC_RXTCP_GD_PKTS_RgOffAddr);
+	mmc->mmc_rx_tcp_err += ntn_read_value(dev, MMC_RXTCP_ERR_PKTS_RgOffAddr);
+	mmc->mmc_rx_icmp_gd += ntn_read_value(dev, MMC_RXICMP_GD_PKTS_RgOffAddr);
+	mmc->mmc_rx_icmp_err += ntn_read_value(dev, MMC_RXICMP_ERR_PKTS_RgOffAddr);
+
+	/* IPv4 */
+	mmc->mmc_rx_ipv4_gd_octets += ntn_read_value(dev, MMC_RXIPV4_GD_OCTETS_RgOffAddr);
+	mmc->mmc_rx_ipv4_hderr_octets += ntn_read_value(dev, MMC_RXIPV4_HDRERR_OCTETS_RgOffAddr);
+	mmc->mmc_rx_ipv4_nopay_octets += ntn_read_value(dev, MMC_RXIPV4_NOPAY_OCTETS_RgOffAddr);
+	mmc->mmc_rx_ipv4_frag_octets += ntn_read_value(dev, MMC_RXIPV4_FRAG_OCTETS_RgOffAddr);
+	mmc->mmc_rx_ipv4_udsbl_octets += ntn_read_value(dev, MMC_RXIPV4_UDSBL_OCTETS_RgOffAddr);
+
+	/* IPV6 */
+	mmc->mmc_rx_ipv6_gd_octets += ntn_read_value(dev, MMC_RXIPV6_GD_OCTETS_RgOffAddr);
+	mmc->mmc_rx_ipv6_hderr_octets += ntn_read_value(dev, MMC_RXIPV6_HDRERR_OCTETS_RgOffAddr);
+	mmc->mmc_rx_ipv6_nopay_octets += ntn_read_value(dev, MMC_RXIPV6_NOPAY_OCTETS_RgOffAddr);
+
+	/* Protocols */
+	mmc->mmc_rx_udp_gd_octets += ntn_read_value(dev, MMC_RXUDP_GD_OCTETS_RgOffAddr);
+	mmc->mmc_rx_udp_err_octets += ntn_read_value(dev, MMC_RXUDP_ERR_OCTETS_RgOffAddr);
+	mmc->mmc_rx_tcp_gd_octets += ntn_read_value(dev, MMC_RXTCP_GD_OCTETS_RgOffAddr);
+	mmc->mmc_rx_tcp_err_octets += ntn_read_value(dev, MMC_RXTCP_ERR_OCTETS_RgOffAddr);
+	mmc->mmc_rx_icmp_gd_octets += ntn_read_value(dev, MMC_RXICMP_GD_OCTETS_RgOffAddr);
+	mmc->mmc_rx_icmp_err_octets += ntn_read_value(dev, MMC_RXICMP_ERR_OCTETS_RgOffAddr);
+
+	return;
+}
+
+
 /*!
  * \brief API to kernel read from file
  *
@@ -1377,6 +1602,91 @@ static int DWC_ETH_QOS_get_ts_info(struct net_device *dev,
     return 0;
 }
 
+/*!
+ * \details This function is invoked by kernel when user
+ * requests to get the extended statistics about the device.
+ *
+ * \param[in] dev – pointer to net device structure.
+ * \param[in] data – pointer in which extended statistics
+ *                   should be put.
+ *
+ * \return void
+*/
+static void DWC_ETH_QOS_get_ethtool_stats(struct net_device *net,
+	struct ethtool_stats *dummy, u64 *data)
+{
+	struct usbnet *dev = netdev_priv(net);
+	struct ntn_data *pdata = (struct ntn_data *)dev->data[0];
+	int i, j = 0;
+
+	DBGPR("-->DWC_ETH_QOS_get_ethtool_stats\n");
+	DWC_ETH_QOS_eth_stats_read(dev);
+
+	for (i = 0; i < DWC_ETH_MMC_STATS_LEN; i++) {
+		char *p = (char *)pdata +
+				DWC_ETH_mmc[i].stat_offset;
+		data[j++] = (DWC_ETH_mmc[i].sizeof_stat ==
+			sizeof(u64)) ? (*(u64 *)p) : (*(u32 *)p);
+	}
+	DBGPR("<--DWC_ETH_QOS_get_ethtool_stats\n");
+	return;
+}
+
+/*!
+ * \details This function returns a set of strings that describe
+ * the requested objects.
+ *
+ * \param[in] dev – pointer to net device structure.
+ * \param[in] data – pointer in which requested string should be put.
+ *
+ * \return void
+*/
+static void DWC_ETH_QOS_get_strings(struct net_device *net, u32 stringset, u8 *data)
+{
+	int i;
+	u8 *p = data;
+
+	switch (stringset) {
+	case ETH_SS_STATS:
+		for (i = 0; i < DWC_ETH_MMC_STATS_LEN; i++) {
+			memcpy(p, DWC_ETH_mmc[i].stat_string,
+						ETH_GSTRING_LEN);
+			p += ETH_GSTRING_LEN;
+		}
+		break;
+	default:
+		WARN_ON(1);
+	}
+
+	return;
+}
+
+/*!
+ * \details This function gets number of strings that @get_strings
+ * will write.
+ *
+ * \param[in] dev – pointer to net device structure.
+ *
+ * \return int
+ *
+ * \retval +ve(>0) on success, 0 if that string is not
+ * defined and -ve on failure.
+ */
+
+static int DWC_ETH_QOS_get_sset_count(struct net_device *net, int sset)
+{
+	int len = 0;
+
+	switch (sset) {
+	case ETH_SS_STATS:
+		len = DWC_ETH_MMC_STATS_LEN;
+		break;
+	default:
+		len = -EOPNOTSUPP;
+	}
+
+	return len;
+}
 
 #ifndef NTN_DRV_TEST_LOOPBACK
 /**
@@ -1808,6 +2118,9 @@ static struct ethtool_ops neutrino_ethtool_ops = {
 	.get_settings		= neutrino_get_settings,
 	.set_settings		= neutrino_set_settings,
 	.get_ts_info 		= DWC_ETH_QOS_get_ts_info,
+	.get_ethtool_stats  	= DWC_ETH_QOS_get_ethtool_stats,
+	.get_strings 		= DWC_ETH_QOS_get_strings,
+	.get_sset_count 	= DWC_ETH_QOS_get_sset_count,
 };
 
 /*!
@@ -2101,6 +2414,8 @@ static int neutrino_bind(struct usbnet *dev, struct usb_interface *intf)
 	dev->net->vlan_features = dev->net->hw_features;
 	DBGPR("vlan_features 0x%16x\n", dev->net->vlan_features);
 #endif
+
+	memset(&priv->mmc, 0, sizeof(struct DWC_ETH_QOS_mmc_counters));
 
 	pdata_phc = priv;
 	device = interface_to_usbdev(intf);
