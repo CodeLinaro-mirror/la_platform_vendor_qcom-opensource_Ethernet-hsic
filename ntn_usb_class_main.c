@@ -2298,7 +2298,7 @@ static int neutrino_bind(struct usbnet *dev, struct usb_interface *intf)
 	priv->avb_in = usb_rcvbulkpipe (dev->udev, 0x06);
 	priv->avb_control = usb_rcvbulkpipe(dev->udev, 0x07);
 	priv->gptp_in = usb_rcvbulkpipe(dev->udev, 0x08);
-	priv->l2_filtering_mode = 0;
+	priv->l2_filtering_mode = 1;
 
 	DBGPR("Neutrino IN: Legacy = %x AVBA = %x AVB control = %x GPTP = %x\n",
 		priv->legacy_in, priv->avb_in, priv->avb_control,

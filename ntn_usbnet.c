@@ -834,11 +834,15 @@ static ssize_t ntn_usb_auto_suspend(struct file *file,
 		return -EFAULT;
 
 	if (option == 1 ) {
+		synopGMAC_tx_disable(dev);
+		synopGMAC_rx_disable(dev);
 		usb_autopm_put_interface(dev->intf);
 		printk( "ntn_suspend enabled\n");
 	}
 	else if (option == 0) {
 		usb_autopm_get_interface(dev->intf);
+		synopGMAC_rx_enable(dev);
+		synopGMAC_tx_enable(dev);
 		printk( "ntn_suspend disabled\n");
 	}
 
