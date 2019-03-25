@@ -83,7 +83,6 @@ int ntn_ptp_rx_hwtstamp(struct usbnet *dev,struct sk_buff *skb);
 int ntn_ptp_hwtstamp_ioctl(struct net_device *net,struct ifreq *ifr, int cmd);
 int ntn_ptp_init(struct ntn_data *pdata);
 int ntn_phc_index(struct ntn_data *pdata);
-void plat_delay(u32 delay);
 void ntn_ptp_remove(struct ntn_data *pdata);
 int config_sub_second_increment(unsigned long ptp_clock);
 int config_addend(unsigned int data);

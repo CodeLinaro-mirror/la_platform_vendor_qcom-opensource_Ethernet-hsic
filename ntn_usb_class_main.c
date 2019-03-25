@@ -42,6 +42,11 @@
 /*! History:   
  *      18-July-2016 : Initial 
  */
+#define IOCTL_DEFINE 0
+
+#if IOCTL_DEFINE
+#define ALLOC_SIZE      1512
+#endif
  
 #include "ntn_common.h"
 #include "ntn_ptp.h"
@@ -60,9 +65,11 @@
 
 #include "ntn_usbnet.c"
 
-#define DRV_VERSION	"1.00.00"
+#define DRV_VERSION	"V_02-04"
 #define RX_URB_SIZE (1024 * 4)
 
+#define DEV_NAME	"ntn_USB_CLASS_DRIVER"
+#define FW_VERSION	"v1.2"
 int32_t nic_speed;
 
 struct ntn_ptp_data ntn_pdata;
@@ -82,9 +89,7 @@ module_param(msg_enable, int, 0);
 MODULE_PARM_DESC(msg_enable, "usbnet msg_enable");
 
 static int cfg;
-
 module_param(cfg, int, 0);
-
 MODULE_PARM_DESC(cfg, "Configuration selection");
 
 
@@ -92,6 +97,27 @@ struct api_context{
 	struct completion done;
 	int	status;
 };
+
+#ifndef TC9560_DRV_TEST_LOOPBACK
+static struct timer_list synopGMAC_cable_unplug_timer;
+#endif
+static struct delayed_work task;
+
+struct usb_device *device;
+static struct usb_class_driver class;
+struct ntn_usb_device ntn_dev;
+unsigned int phy_loopback_mode;
+
+struct tc9560_data *pdata_phc;
+
+#if (IOCTL_DEFINE == 1)
+static struct urb *tc9560_urb_alloc[20];
+static uint8_t *dma_buf[20];
+static struct tc9560_urb{
+         uint32_t tc9560_i;
+         struct semaphore tc9560_sem;
+}tc9560_urb_context;
+#endif
 
 struct ntn_hsic_plt_data {
 	struct list_head node;
@@ -115,21 +141,6 @@ typedef struct
 } mac_config_param_list_t;
 
 struct list_head ntn_hsic_plt_data_list;
-
-/* Cable plug/unplug timer to configure MAC based
- * on PHY LINK Status
- */
-#ifndef NTN_DRV_TEST_LOOPBACK
-static struct timer_list synopGMAC_cable_unplug_timer;
-static struct delayed_work task;
-#endif
-
-struct usb_device *device;
-static struct usb_class_driver class;
-struct ntn_usb_device ntn_dev;
-unsigned int phy_loopback_mode;
-
-struct ntn_data *pdata_phc;
 
 static const mac_config_param_list_t mac_param_list[] = {
 {"MDIOBUSID",9,"MAC_ID", 6, 17, "00:00:00:00:00:00"},
@@ -551,7 +562,7 @@ static void parse_config_file(u8 bus_id)
 					if (lookfor_macid(data, bus_id) == false) {
 						printk( "Using Default MAC Address\n");
 					}
-		}
+				}
 			}
 		}
 	}
@@ -579,7 +590,7 @@ static int setup_regulator_common(struct device *dev, const char *name_supply,
 			}else{
 				printk("%s: Get %s failed!\n", __func__,
 				        name);
-			return -1;
+				return -1;
 			}
 		} else {
 			ret = regulator_set_voltage(*vreg, min_uV, max_uV);
@@ -856,26 +867,6 @@ static int config_mac_pkt_filter_reg(struct ntn_data *priv, unsigned char pr_mod
 }
 
 /*!
-* \brief This sequence is used to update the MAC address in last 96 MAC
-* address Low and High register(32-127) for L2 layer filtering
-* \param[in] idx
-* \param[in] addr
-* \return Success or Failure
-* \retval  0 Success
-* \retval -1 Failure
-*/
-
-static int update_mac_addr32_127_low_high_reg(int idx, unsigned char addr[])
-{
-	unsigned int HR = 0x0000FFFF & ((0x1<<17)|(addr[4] | (addr[5] << 8)));
-	MAC_MA32_127LR_RgWr_async(idx, (addr[0] | (addr[1] << 8) | (addr[2] << 16) | (addr[3] << 24)));
-	MAC_MA32_127HR_RgWr_async(idx, HR);
-	MAC_MA32_127HR_RgWr_async(idx, HR | (0x1<<31));
-
-	return Y_SUCCESS;
-}
-
-/*!
 * \brief This sequence is used to update the MAC address in 3 to 31 MAC
 * address Low and High register(3-31) for L2 layer filtering.
 *
@@ -892,12 +883,11 @@ static int update_mac_addr32_127_low_high_reg(int idx, unsigned char addr[])
 static int update_mac_addr3_31_low_high_reg(int idx, unsigned char addr[])
 {
 	unsigned int HR = 0x0000FFFF & ((0x1<<17)|(addr[4] | (addr[5] << 8)));
-	if(idx < 3)
-		return Y_FAILURE;
 
-	MAC_MA1_31LR_RgWr_async(idx+3, (addr[0] | (addr[1] << 8) | (addr[2] << 16) | (addr[3] << 24)));
-	MAC_MA1_31HR_RgWr_async(idx+3, HR);
-	MAC_MA1_31HR_RgWr_async(idx+3, HR | (0x1<<31));
+	/* we have to configure each MAC add given from App but 0,1,2 are reserved so we have to update from 3 onwards here idx always start from 1*/
+	MAC_MA1_31LR_RgWr_async(idx+2, (addr[0] | (addr[1] << 8) | (addr[2] << 16) | (addr[3] << 24)));
+	MAC_MA1_31HR_RgWr_async(idx+2, HR);
+	MAC_MA1_31HR_RgWr_async(idx+2, HR | (0x1<<31));
 
 	return Y_SUCCESS;
 }
@@ -919,31 +909,31 @@ static int DWC_ETH_QOS_program_avb_algorithm(struct ifr_data_struct *req)
         struct DWC_ETH_QOS_avb_algorithm l_avb_struct, *u_avb_struct =
                 (struct DWC_ETH_QOS_avb_algorithm *)req->ptr;
 
-	DBGPR("-->DWC_ETH_QOS_program_avb_algorithm\n");
+		DBGPR("-->DWC_ETH_QOS_program_avb_algorithm\n");
 
         if(copy_from_user(&l_avb_struct, u_avb_struct,
                                 sizeof(struct DWC_ETH_QOS_avb_algorithm)))
                 printk(KERN_ALERT "Failed to fetch AVB Struct info from user\n");
 
-        set_tx_queue_operating_mode(l_avb_struct.chInx,
-                (u32)l_avb_struct.op_mode);
+        set_tx_queue_operating_mode(l_avb_struct.chInx, (u32)l_avb_struct.op_mode);
         set_avb_algorithm(l_avb_struct.chInx, l_avb_struct.algorithm);
         config_credit_control(l_avb_struct.chInx, l_avb_struct.cc);
 
-	if (1000 == nic_speed) {
-		config_send_slope(l_avb_struct.chInx, l_avb_struct.speed1000params.send_slope);
-		config_idle_slope(l_avb_struct.chInx, l_avb_struct.speed1000params.idle_slope);
-		config_high_credit(l_avb_struct.chInx, l_avb_struct.speed1000params.hi_credit);
-		config_low_credit(l_avb_struct.chInx, l_avb_struct.speed1000params.low_credit);
-	} else {
-		config_send_slope(l_avb_struct.chInx, l_avb_struct.speed100params.send_slope);
-		config_idle_slope(l_avb_struct.chInx, l_avb_struct.speed100params.idle_slope);
-		config_high_credit(l_avb_struct.chInx, l_avb_struct.speed100params.hi_credit);
-		config_low_credit(l_avb_struct.chInx, l_avb_struct.speed100params.low_credit);
-	}
-	DBGPR("Setting CBS for speed %d, class %s\n",
-		nic_speed, l_avb_struct.chInx == 1 ? "A" : "B");
-        return Y_SUCCESS;
+
+		if (1000 == nic_speed) {
+			config_send_slope(l_avb_struct.chInx, l_avb_struct.speed1000params.send_slope);
+			config_idle_slope(l_avb_struct.chInx, l_avb_struct.speed1000params.idle_slope);
+			config_high_credit(l_avb_struct.chInx, l_avb_struct.speed1000params.hi_credit);
+			config_low_credit(l_avb_struct.chInx, l_avb_struct.speed1000params.low_credit);
+		} else {
+			config_send_slope(l_avb_struct.chInx, l_avb_struct.speed100params.send_slope);
+			config_idle_slope(l_avb_struct.chInx, l_avb_struct.speed100params.idle_slope);
+			config_high_credit(l_avb_struct.chInx, l_avb_struct.speed100params.hi_credit);
+			config_low_credit(l_avb_struct.chInx, l_avb_struct.speed100params.low_credit);
+		}
+
+		DBGPR("Setting CBS for speed %d, class %s\n",nic_speed,l_avb_struct.chInx == 1 ? "A" : "B");
+		return Y_SUCCESS;
 }
 
 /*!
@@ -1166,34 +1156,34 @@ int DWC_ETH_QOS_mdio_read_direct(int phyaddr, int phyreg, int *phydata)
  */
 static int DWC_ETH_QOS_config_phy_loopback_mode(unsigned int flags)
 {
-        int ret = 0, regval;
+    int ret = 0, regval;
 	int phyaddr = 0x01;
 
-        TR("-->DWC_ETH_QOS_config_phy_loopback_mode\n");
+    TR("-->DWC_ETH_QOS_config_phy_loopback_mode\n");
 	TR("value of flag %d\n",flags);
 
-        if (flags && phy_loopback_mode) {
-                TR(KERN_ALERT
-                        "PHY loopback mode is already enabled\n");
-                return -EINVAL;
-        }
-        if (!flags && !phy_loopback_mode) {
-                TR(KERN_ALERT
-                        "PHY loopback mode is already disabled\n");
-                return -EINVAL;
-        }
-        phy_loopback_mode = !!flags;
+    if (flags && phy_loopback_mode) {
+            TR(KERN_ALERT
+                    "PHY loopback mode is already enabled\n");
+            return -EINVAL;
+    }
+    if (!flags && !phy_loopback_mode) {
+            TR(KERN_ALERT
+                    "PHY loopback mode is already disabled\n");
+            return -EINVAL;
+    }
+    phy_loopback_mode = !!flags;
 
-        DWC_ETH_QOS_mdio_read_direct(phyaddr, MII_BMCR, &regval);
-        regval = (regval & (~(1<<14))) | (flags<<14);
-        DWC_ETH_QOS_mdio_write_direct(phyaddr, MII_BMCR, regval);
+    DWC_ETH_QOS_mdio_read_direct(phyaddr, MII_BMCR, &regval);
+    regval = (regval & (~(1<<14))) | (flags<<14);
+    DWC_ETH_QOS_mdio_write_direct(phyaddr, MII_BMCR, regval);
 
-        TR(KERN_ALERT "Succesfully %s PHY loopback mode\n",
-                (flags ? "enabled" : "disabled"));
+    TR(KERN_ALERT "Succesfully %s PHY loopback mode\n",
+            (flags ? "enabled" : "disabled"));
 
-        TR("<--DWC_ETH_QOS_config_phy_loopback_mode\n");
+    TR("<--DWC_ETH_QOS_config_phy_loopback_mode\n");
 
-        return ret;
+    return ret;
 }
 
 /*!
@@ -1286,23 +1276,28 @@ static int ntn_wrap_ts_ignore_config(int ena_dis)
  */
 static int DWC_ETH_QOS_RD_WR_REG(struct ifr_data_struct *req)
 {
-        unsigned int ret = -1;
+    unsigned int ret = -1;
+    unsigned int data_req_var = 0;
 
+    if(copy_from_user(&data_req_var, req->ptr, sizeof(unsigned int)))
+	printk("copy_from_user error : ifr data structure\n");
         switch(req->flags)
         {
                 case NTN_REG_RD: /* Neutrino Register Read */
-                        ntn_read(req->adrs,req->ptr);
-                        ret = 0;
-                        break;
+				ntn_read(req->adrs,&data_req_var);
+				if(copy_to_user(req->ptr,&data_req_var, sizeof(unsigned int)))
+					printk("copy_to_user error: ifr data structure\n");
+                ret = 0;
+                break;
                 case NTN_REG_WR: /* Neutrino Register Write */
-                        ntn_write(req->adrs, *(unsigned int*)req->ptr);
-                        ret = 0;
-                        break;
-                default:
-                        ret = -1;
-                        break;
-        }
-        return ret;
+				ntn_write(req->adrs, data_req_var);
+                ret = 0;
+                break;
+        default:
+                ret = -1;
+                break;
+    }
+    return ret;
 }
 
 
@@ -1319,11 +1314,16 @@ static void config_rx_outer_vlan_stripping(u32 cmd)
  **/
 static int NTN_TDM_Config(struct ifr_data_struct *req)
 {
-    struct NTN_TDM_Config *ntn_tdm_cfg = (struct NTN_TDM_Config *)req->ptr;
+	struct NTN_TDM_Config *ntn_tdm_cfg, ntn_tdm_cnfg_data;
 	u32 reg_val;
 	unsigned char* ptr;
 	unsigned int int_mask_val;
 	int i;
+
+	if(copy_from_user(&ntn_tdm_cnfg_data, req->ptr, sizeof(struct NTN_TDM_Config)))
+		printk("copy_from_user error: ifr data structure\n");
+
+	ntn_tdm_cfg = (struct NTN_TDM_Config *)(&ntn_tdm_cnfg_data);
 
 	//Assert TDM reset	
 	ntn_read(0x1008, &reg_val);
@@ -1386,14 +1386,35 @@ static int NTN_TDM_Config(struct ifr_data_struct *req)
 
 	switch(ntn_tdm_cfg->sample_rate){
 		case 48000:
-			ntn_write(0x449c, 0x02dc6c08);//TDM DDA Control (M value)  
-			ntn_write(0x44a0, 0x00000C00);//T0EVB_DDANRatio (N value)
-			ntn_write(0x44e0, 0x0000760C);//T0EVB_DDACtrl2  (PLL output divider)
-			ntn_write(0x44e4, 0x01fff700);//DDA_PLL_Ctrl1  
-			ntn_write(0x44e8, 0x0000f300);//DDA_PLL_Ctrl2  (BCLK and MCLK divider)
+		{
+			if(ntn_tdm_cfg->channels == 2)
+			{
+				ntn_write(0x44a0, 0x00000C00);//T0EVB_DDANRatio (N value)
+				ntn_write(0x44e0, 0x0000060C);//T0EVB_DDACtrl2  (PLL output divider)
+				ntn_write(0x44e8, 0x0000f300);//DDA_PLL_Ctrl2  (BCLK and MCLK divider)
+			}
+			else if (ntn_tdm_cfg->channels == 4)
+			{
+				ntn_write(0x44a0, 0x00001800);//T0EVB_DDANRatio (N value)
+				ntn_write(0x44e0, 0x0000070C);//T0EVB_DDACtrl2  (PLL output divider)
+				ntn_write(0x44e8, 0x00007300);//DDA_PLL_Ctrl2  (BCLK and MCLK divider)
+			}
+			else if (ntn_tdm_cfg->channels == 8)
+			{
+				ntn_write(0x44a0, 0x00003000);//T0EVB_DDANRatio (N value)
+				ntn_write(0x44e0, 0x0000080C);//T0EVB_DDACtrl2  (PLL output divider)
+				ntn_write(0x44e8, 0x00003300);//DDA_PLL_Ctrl2  (BCLK and MCLK divider)
+			}
+			else
+			{
+				printk("Can't configure 6 channels mode\n");
+			}
+			ntn_write(0x449c, 0x02dc6c08);//TDM DDA Control (M value)
+			ntn_write(0x44e4, 0x01fff700);//DDA_PLL_Ctrl1
 			ntn_write(0x44ec, 0x00000000);//DDA_PLL_UPDT
 			ntn_tdm_cfg->fdf = 2;
-       			break;
+		}
+		break;
 		default:
 			break;	
 	}
@@ -1423,6 +1444,7 @@ static int NTN_TDM_Config(struct ifr_data_struct *req)
 		ntn_write(0x4414, 0x08100058);//TDM conf0 
 
 		ntn_read(0x3000, &reg_val);
+		reg_val &= ~(0x7<<2); // Making bits related to priority as Zeros before updating
 		reg_val |= (ntn_tdm_cfg->a_priority&0x7)<<2;
 		reg_val |= (ntn_tdm_cfg->fdf&0xFF)<<8;
 		ntn_write(0x3000, reg_val);//TDM Control Register
@@ -1454,12 +1476,23 @@ static int NTN_TDM_Config(struct ifr_data_struct *req)
 		reg_val |= (ntn_tdm_cfg->protocol & 0x1)<<15;
 		ntn_write(0x4410, reg_val);//TDM Control Register
 
-		reg_val = 0x2003072C;
+		if(ntn_tdm_cfg->channels == 2)
+		{
+			reg_val = 0x2003072C; // no.of channels as 2
+		}
+		else if (ntn_tdm_cfg->channels == 4)
+		{
+			reg_val = 0x20070F2C; // no.of channels as 4
+		}
+		else if (ntn_tdm_cfg->channels == 8)
+		{
+			reg_val = 0x200F1F2C; // no.of channels as 8
+		}
 		reg_val |= (ntn_tdm_cfg->mode_sel & 0x1)<<31;
 		ntn_write(0x4400, reg_val);//TDM Control Register
 	
 		ntn_write(0x100C, 0x00002600);//Pin Mux control 
-		DBGPR("TDM Out configured\n");
+		DBGPR("TDM IN configured in I2S mode\n");
 	
 #ifndef NTN_DRV_TEST_LOOPBACK
 	} else {
@@ -1468,7 +1501,18 @@ static int NTN_TDM_Config(struct ifr_data_struct *req)
         config_rx_outer_vlan_stripping(DWC_ETH_QOS_RX_NO_VLAN_STRIP);
 
 		ntn_write(0x100C, 0x00002600);//Pin Mux control 
-		ntn_write(0x4490, 0x01F00213);//Pin Mux control 
+		if(ntn_tdm_cfg->channels == 2)
+		{
+			ntn_write(0x4490, 0x01F00213);//TDM Output Control Register
+		}
+		else if (ntn_tdm_cfg->channels == 4)
+		{
+			ntn_write(0x4490, 0x01F00413);//TDM Output Control Register
+		}
+		else if (ntn_tdm_cfg->channels == 8)
+		{
+			ntn_write(0x4490, 0x01F00813);//TDM Output Control Register
+		}
 		ntn_write(0x44b8, 0x00000000);//Pin Mux control 
 
 		/* config stream id */
@@ -1477,20 +1521,33 @@ static int NTN_TDM_Config(struct ifr_data_struct *req)
 		for(i=0;i<sizeof(ntn_tdm_cfg->TDM_STREAM_ID); i++)
 			DBGPR("%x : %x \n",ptr[i], ntn_tdm_cfg->TDM_STREAM_ID[i]);
 
-		reg_val = (ptr[4] << 24) | (ptr[5] << 16) | (ptr[6] << 8) | ptr[7];
+		reg_val = (ptr[3] << 24) | (ptr[2] << 16) | (ptr[1] << 8) | ptr[0];
 		ntn_write(0x3084, reg_val);//TDM Stream ID Hi
-		reg_val = (ptr[0] << 24) | (ptr[1] << 16) | (ptr[2] << 8) | ptr[3];
+		reg_val = (ptr[7] << 24) | (ptr[6] << 16) | (ptr[5] << 8) | ptr[4];
 		ntn_write(0x3088, reg_val);//TDM Stream ID Low
 
 		ntn_write(0x44CC, 0x00CC0133);//TDM buffer near underflow threshold register 
 		ntn_write(0x44D0, 0x02CC0333);//TDM buffer near overflow threshold register 
 
-		reg_val = 0x6003072C;
+		if(ntn_tdm_cfg->channels == 2)
+		{
+			reg_val = 0x0003072C; // no.of channels as 2
+		}
+		else if (ntn_tdm_cfg->channels == 4)
+		{
+			reg_val = 0x00070F2C; // no.of channels as 4
+		}
+		else if (ntn_tdm_cfg->channels == 8)
+		{
+			reg_val = 0x000F1F2C; // no.of channels as 8
+		}
 		reg_val |= (ntn_tdm_cfg->mode_sel & 0x1)<<31;
 		ntn_write(0x4400, reg_val);//TDM Control Register
-		DBGPR("TDM In configured\n");
+		DBGPR("TDM OUT configured in I2S mode\n");
 	}
 
+	if(copy_to_user(req->ptr, &ntn_tdm_cnfg_data, sizeof(struct NTN_TDM_Config)))
+		printk("copy_to_user error: ifr data structure\n");
 	return 0;
 }
 
@@ -1520,11 +1577,9 @@ static int DWC_ETH_QOS_handle_prv_ioctl(struct net_device *net, struct ifr_data_
                                 chInx, NTN_QUEUE_CNT);
                 ret = DWC_ETH_QOS_NO_HW_SUPPORT;
 		req->connected_speed = nic_speed;
-		DBGPR("%s nic speed %x\n", __func__, req->connected_speed);
                 return ret;
         }
 
-	DBGPR("%s cmd %x\n", __func__, req->cmd);
 
         switch (req->cmd) {
         case DWC_ETH_QOS_AVB_ALGORITHM:
@@ -1577,8 +1632,6 @@ static int DWC_ETH_QOS_handle_prv_ioctl(struct net_device *net, struct ifr_data_
 		break;
 
 	}
-	DBGPR("%s ret %x\n", __func__, ret);
-
 	return ret;
 }
 
@@ -1708,9 +1761,8 @@ static void synopGMAC_linux_cable_unplug_function(void)
 	struct usbnet *dev = (struct usbnet *)synopGMAC_cable_unplug_timer.data;
 	struct ntn_data *priv = (struct ntn_data *)dev->data[0]; 
 	int new_state = 0;
-	u32 phy_id = priv->phy_id;
 
-	if(0 != synopGMAC_read_phy_reg(dev, phy_id, PHY_CTRL_STATUS_REG, &data)){
+	if(0 != synopGMAC_read_phy_reg(dev, priv->phy_id, PHY_CTRL_STATUS_REG, &data)){
 		printk("%s: Error while reading Phy control status register \n",__func__);
 	}
 
@@ -1725,8 +1777,7 @@ static void synopGMAC_linux_cable_unplug_function(void)
 	else
 		new_speed = SPEED_10;
 	
-
-	if(0 != synopGMAC_read_phy_reg(dev, phy_id, PHY_STATUS_REG, &data)){
+	if(0 != synopGMAC_read_phy_reg(dev, priv->phy_id, PHY_STATUS_REG, &data)){
 		printk("%s: Error while reading Phy status register \n",__func__);
 	}
 	/* Get new link status */
@@ -1818,8 +1869,6 @@ static int neutrino_mdio_read(struct net_device *netdev, int phy_id, int loc)
 
 	ret = synopGMAC_read_phy_reg(dev, phy_id, loc, &reg_val);
 	CHECK(ret, "synopGMAC_read_phy_reg");
-	DBGPR ("%s phy 0x%x loc 0x%x regval 0x%x result 0x%x\n", __func__,
-			 phy_id, loc, reg_val, ret);
 
 	return reg_val;
 }
@@ -1827,14 +1876,10 @@ static int neutrino_mdio_read(struct net_device *netdev, int phy_id, int loc)
 static void neutrino_mdio_write(struct net_device *netdev, int phy_id, int loc,
 		int val)
 {
-#if 0
 	struct usbnet *dev = netdev_priv(netdev);
 
 	DBGPR ("__func__ = %s\n", __func__);
 	synopGMAC_write_phy_reg(dev, phy_id, loc, (u16)val);
-	DBGPR ("%s phy 0x%x loc 0x%x regval 0x%x\n", __func__,
-		phy_id, loc, val);
-#endif
 }
 
 static int neutrino_suspend(struct usb_interface *intf,
@@ -1873,6 +1918,9 @@ static void neutrino_get_drvinfo(struct net_device *net,
 	/* Inherit standard device info */
 	DBGPR("-->neutrino_get_drvinfo\n");
 	usbnet_get_drvinfo(net, info);
+	strlcpy(info->driver, DEV_NAME, sizeof(info->driver));
+    strlcpy(info->version, DRV_VERSION, sizeof(info->version));
+    strlcpy(info->fw_version, FW_VERSION, sizeof(info->fw_version));
 	info->eedump_len = 0x3e;
 }
 
@@ -1891,47 +1939,67 @@ static int neutrino_set_settings(struct net_device *net, struct ethtool_cmd *cmd
 }
 
 /**********************************************************/
+#if (IOCTL_DEFINE == 1)
+static void ntn_write_bulk_callback(struct urb *urb)
+{
+        /* sync/async unlink faults aren't errors */
+      struct ntn_urb *ntn_urb_call;
+      ntn_urb_call = (struct ntn_urb *)urb->context;
 
+      if (urb->status && !(urb->status == -ENOENT || urb->status == -ECONNRESET || urb->status == -ESHUTDOWN))
+      {
+        printk("%s - nonzero write bulk status received: %d",__func__, urb->status);
+      }
+      up(&ntn_urb_call->ntn_sem);
+}
+#endif
 
-static int neutrino_ioctl(struct net_device *net, struct ifreq *ifr, int cmd)
+static int ntn_ioctl(struct net_device *net, struct ifreq *ifr, int cmd)
 {
 	struct usbnet *dev = netdev_priv(net);
 	struct ntn_data *priv = NULL;
 	s32 retval = 0, phc_index = 0;
 
-	struct ifr_data_struct *req , reg_rw, req_pvt;
-
+	struct ifr_data_struct *req , reg_rw, ifr_data_req;
+#if (IOCTL_DEFINE == 1)
+  struct ifr_data_struct_1722 pkt_1722, *pkt_1722_userspace;
+#endif
 
 	if(ifr == NULL)
 	{
-		return -EINVAL;
+		return -1;
 	}
-
-	req = (struct ifr_data_struct *)ifr->ifr_data;
-
-	priv = (struct ntn_data *)dev->data[0];
 	
+	priv = (struct ntn_data *)dev->data[0];
 
-	DBGPR("%s cmd::: %x\n", __func__, cmd);
 	switch(cmd)
 	{
 		case DWC_ETH_QOS_PRV_IOCTL:
-			if (copy_from_user(&req_pvt, req, sizeof(struct ifr_data_struct))) {
-				printk(KERN_ERR "copy_from_user error: ifr structure\n");
-				return -EINVAL;
+			retval= copy_from_user(&ifr_data_req, ifr->ifr_data, sizeof(struct ifr_data_struct));
+			if(retval)
+			{
+				printk("copy_from_user error: ifr structure\n");
+				retval = -EINVAL;
 			}
-			DWC_ETH_QOS_handle_prv_ioctl(net, &req_pvt);
-			req_pvt.command_error = retval;
+			req = (struct ifr_data_struct *)(&ifr_data_req);
+
+			DWC_ETH_QOS_handle_prv_ioctl(net, req);
+			req->command_error = retval;
+			if(copy_to_user( ifr->ifr_data, &ifr_data_req, sizeof(struct ifr_data_struct)))
+			printk("copy_to_user error: ifr structure\n");
 			break;
 		/* IOCTL to read GMAC registers */
 		case IOCTL_READ_REGISTER:
-			if (copy_from_user(&reg_rw.addr, &req->addr, sizeof(reg_rw.addr))) {
-				printk(KERN_ERR "copy_from_user error: ifr structure\n");
-				return -EINVAL;
+
+			retval = copy_from_user(&reg_rw, ifr->ifr_data, sizeof(struct ifr_data_struct));
+			if(retval)
+			{
+				printk("copy_from_user error: ifr structure\n");
+				retval = -EINVAL;
 			}
 			retval = ntn_reg_read(dev, reg_rw.addr, &reg_rw.data);
 
-			if(copy_to_user(ifr->ifr_data, &reg_rw.data, sizeof(reg_rw.data)))
+			if(copy_to_user(ifr->ifr_data, &reg_rw, sizeof(struct ifr_data_struct)))
 				printk("ERROR : retval = %d\n",retval);
 
 			CHECK(retval, "IOCTL_READ_REGISTER: ntn_reg_read failed");
@@ -1939,7 +2007,7 @@ static int neutrino_ioctl(struct net_device *net, struct ifreq *ifr, int cmd)
 
 		/* IOCTL to write GMAC registers */
 		case IOCTL_WRITE_REGISTER:
-			retval = copy_from_user(&reg_rw, req, sizeof(struct ifr_data_struct));
+			retval = copy_from_user(&reg_rw, ifr->ifr_data, sizeof(struct ifr_data_struct));
 
 			if(retval)
 			{
@@ -1960,12 +2028,55 @@ static int neutrino_ioctl(struct net_device *net, struct ifreq *ifr, int cmd)
 			if(copy_to_user(ifr->ifr_data, &phc_index, sizeof(phc_index)))
 				printk("IOCTL(SIOCETHTOOLNTN) copy_to_user failed\n");
 			break;
+#if (IOCTL_DEFINE == 1)
+    case IOCTL_AVB_A_EP2_TX:/* IOCTL_EP2_TX: */
+      {
+	priv = (struct ntn_data *)dev->data[0];
+	pkt_1722_userspace = (struct ifr_data_struct_1722 *)ifr->ifr_data;
+	retval = copy_from_user(&pkt_1722, pkt_1722_userspace, sizeof(struct ifr_data_struct_1722));
+	if(retval)
+	{
+		printk("copy_from_user error failed: pkt_1722\n");
+		retval = -EINVAL;
+	}
+        if (down_interruptible(&ntn_urb_context.ntn_sem))
+        {
+		printk("\n\rSleep Interrupted:%s:%d\n\r",__func__,__LINE__);
+	        retval = -ERESTARTSYS;
+	        goto exit;
+        }
 
+	usb_init_urb(ntn_urb_alloc[ntn_urb_context.ntn_i]);
+        //retval = copy_from_user(dma_buf[ntn_urb_context.ntn_i], (uint8_t *)pkt_1722_userspace->data,ALLOC_SIZE);
+	memcpy(dma_buf[ntn_urb_context.ntn_i], pkt_1722.data, pkt_1722.pkt_len);
+        usb_fill_bulk_urb(ntn_urb_alloc[ntn_urb_context.ntn_i],
+                        dev->udev,
+                        priv->avb_a_out,
+                        (void*) dma_buf[ntn_urb_context.ntn_i],
+                        pkt_1722.pkt_len,//ALLOC_SIZE,
+                        ntn_write_bulk_callback,&ntn_urb_context);
 
+	retval = usb_submit_urb(ntn_urb_alloc[ntn_urb_context.ntn_i], GFP_ATOMIC);
+        if (retval)
+        {
+          printk(KERN_INFO "\n\r%s - failed submitting write urb, error %d\n\r",__func__, retval);
+          goto error;
+        }
+        ntn_urb_context.ntn_i++;
+        if(ntn_urb_context.ntn_i == 20)
+        ntn_urb_context.ntn_i = 0;
+        return retval;
+
+error:
+        up(&ntn_urb_context.ntn_sem);
+exit:
+        return retval;
+      }
+      break;
+#endif
 		default:
 			return  generic_mii_ioctl(&dev->mii, if_mii(ifr), cmd, NULL);
 	}
-	DBGPR("%s ret %x\n", __func__, retval);
 	return retval;
 
 }
@@ -2025,10 +2136,8 @@ static int DWC_ETH_QOS_prepare_mc_list(struct net_device *net)
 			DBGPR("mc addr[%d] = %x:%x:%x:%x:%x:%x\n", i,
 					ha->addr[0], ha->addr[1], ha->addr[2],
 					ha->addr[3], ha->addr[4], ha->addr[5]);
-			if (i < 32)
+			if (i < 30) /* MAC Address 0,1,2 are reserved so we have to update from 3 to 31 address i.e 29 address we can configure*/
 				update_mac_addr3_31_low_high_reg(i, ha->addr);
-			else
-				update_mac_addr32_127_low_high_reg(i, ha->addr);
 			i++;
 		}
 	}
@@ -2096,10 +2205,8 @@ static int DWC_ETH_QOS_prepare_uc_list(struct net_device *net)
 			DBGPR("uc addr[%d] = %x:%x:%x:%x:%x:%x\n", i,
 					ha->addr[0], ha->addr[1], ha->addr[2],
 					ha->addr[3], ha->addr[4], ha->addr[5]);
-			if (i < 32)
+			if (i < 30) /* MAC Address 0,1,2 are reserved so we have to update from 3 to 31 address i.e 29 address we can configure*/
 				update_mac_addr3_31_low_high_reg(i, ha->addr);
-			else
-				update_mac_addr32_127_low_high_reg(i, ha->addr);
 			i++;
 		}
 	}
@@ -2134,7 +2241,7 @@ static struct ethtool_ops neutrino_ethtool_ops = {
 * \return void
 */
 
-static void neutrino_set_rx_mode(struct net_device *net)
+static void ntn_set_rx_mode(struct net_device *net)
 {
 	unsigned char pr_mode = 0;
 	unsigned char huc_mode = 0;
@@ -2204,7 +2311,7 @@ static void neutrino_set_rx_mode(struct net_device *net)
 	DBGPR("<--DWC_ETH_QOS_set_rx_mode\n");
 }
 
-static int neutrino_change_mtu(struct net_device *net, int new_mtu)
+static int ntn_change_mtu(struct net_device *net, int new_mtu)
 {
 	struct usbnet *dev = netdev_priv(net);
 
@@ -2217,7 +2324,7 @@ static int neutrino_change_mtu(struct net_device *net, int new_mtu)
 	return 0;
 }
 
-static int neutrino_set_mac_addr(struct net_device *net, void *p)
+static int ntn_set_mac_addr(struct net_device *net, void *p)
 {
 	struct usbnet *dev = netdev_priv(net);
 	struct sockaddr *addr = p;
@@ -2236,22 +2343,66 @@ static int neutrino_set_mac_addr(struct net_device *net, void *p)
 	return 0;
 }
 
+/* For MQS */
+static u16 ntn_select_queue(struct net_device *net, struct sk_buff *skb,
+                            void *accel_priv, select_queue_fallback_t fallback)
+{
+	u16 *skb_data_ptr = NULL;
+	u16 eth_avb_ptp,eth_avb;
+	u16  eth_avb_class;
+	int ret = 0;
+
+	skb_data_ptr = (u16 *)skb->data;
+	eth_avb_ptp = *(skb_data_ptr + 6);
+	eth_avb_ptp = cpu_to_be16(eth_avb_ptp);
+
+	eth_avb = *(skb_data_ptr + 8);
+	eth_avb = cpu_to_be16(eth_avb);
+	eth_avb_class = *(skb_data_ptr + 7);
+	eth_avb_class = cpu_to_be16(eth_avb_class);
+
+	if(eth_avb_ptp == ETH_TYPE_AVB_PTP)
+	{
+			ret = 3;
+	}
+	else if (eth_avb == ETH_TYPE_AVB)
+	{
+		if(eth_avb_class == ETH_TYPE_AVB_A)
+		{
+			ret = 1;
+		}
+		else if(eth_avb_class == ETH_TYPE_AVB_B)
+		{
+			ret = 2;
+		}
+		else
+		{
+			ret = 1;
+		}
+	}
+
+	return ret;
+}
 #if LINUX_VERSION_CODE > KERNEL_VERSION(2, 6, 29)
-static const struct net_device_ops neutrino_netdev_ops = {
-	.ndo_open		= usbnet_open,
-	.ndo_stop		= usbnet_stop,
-	.ndo_start_xmit		= usbnet_start_xmit,
-	.ndo_set_rx_mode 	= neutrino_set_rx_mode,
-	.ndo_tx_timeout		= usbnet_tx_timeout,
-	.ndo_change_mtu		= neutrino_change_mtu,
-	.ndo_do_ioctl		= neutrino_ioctl,
-	.ndo_set_mac_address	= neutrino_set_mac_addr,
+static const struct net_device_ops ntn_netdev_ops = {
+	.ndo_open		= ntn_usbnet_open,
+	.ndo_stop		= ntn_usbnet_stop,
+	.ndo_start_xmit		= ntn_usbnet_start_xmit,
+	.ndo_set_rx_mode 	= ntn_set_rx_mode,
+	.ndo_select_queue = ntn_select_queue, 			/* For MQS */
+	.ndo_tx_timeout		= ntn_usbnet_tx_timeout,
+	.ndo_change_mtu		= ntn_change_mtu,
+	.ndo_do_ioctl		= ntn_ioctl,
+	.ndo_set_mac_address	= ntn_set_mac_addr,
 	.ndo_validate_addr	= eth_validate_addr,
 };
 #endif
 
 static int neutrino_bind(struct usbnet *dev, struct usb_interface *intf)
 {
+#if (IOCTL_DEFINE == 1)
+	int i = 0;
+#endif
 	int ret;
 	u64 ptp_temp = 0;
 
@@ -2289,20 +2440,12 @@ static int neutrino_bind(struct usbnet *dev, struct usb_interface *intf)
 	priv->avb_b_out = usb_sndbulkpipe (dev->udev, 0x03);
 	priv->gptp_out = usb_sndbulkpipe (dev->udev, 0x04);
 
-	DBGPR("Neutrino OUT: Legacy = %x AVBA = %x AVBB = %x GPTP = %x\n",
-		priv->legacy_out, priv->avb_a_out, priv->avb_b_out,
-		priv->gptp_out);
-
 	/* Assignment of All In Endpoints */
 	priv->legacy_in =  usb_rcvbulkpipe (dev->udev, 0x05);
 	priv->avb_in = usb_rcvbulkpipe (dev->udev, 0x06);
 	priv->avb_control = usb_rcvbulkpipe(dev->udev, 0x07);
 	priv->gptp_in = usb_rcvbulkpipe(dev->udev, 0x08);
 	priv->l2_filtering_mode = 1;
-
-	DBGPR("Neutrino IN: Legacy = %x AVBA = %x AVB control = %x GPTP = %x\n",
-		priv->legacy_in, priv->avb_in, priv->avb_control,
-		priv->gptp_in);
 
 	MAC_MPFR_RgRd(priv->MAC_Packet_Filter);
 
@@ -2386,11 +2529,11 @@ static int neutrino_bind(struct usbnet *dev, struct usb_interface *intf)
 	dev->net->flags |= IFF_ALLMULTI;
 
 #if LINUX_VERSION_CODE < KERNEL_VERSION(2, 6, 30)
-	dev->net->do_ioctl = neutrino_ioctl;
-	dev->net->set_mac_address = neutrino_set_mac_addr;
-	dev->net->change_mtu = neutrino_change_mtu;
+	dev->net->do_ioctl = ntn_ioctl;
+	dev->net->set_mac_address = ntn_set_mac_addr;
+	dev->net->change_mtu = ntn_change_mtu;
 #else
-	dev->net->netdev_ops = &neutrino_netdev_ops;
+	dev->net->netdev_ops = &ntn_netdev_ops;
 #endif
 
 	dev->net->ethtool_ops = &neutrino_ethtool_ops;
@@ -2482,18 +2625,62 @@ static int neutrino_bind(struct usbnet *dev, struct usb_interface *intf)
 
 	priv->cfg = NTN_USB_CONFIG_1;
 
+#if (IOCTL_DEFINE == 1)
+    ntn_urb_context.ntn_i = 0;
+    for(i = 0; i < 20; i++)
+    {
+        ntn_urb_alloc[i] = kmalloc(sizeof(struct urb), GFP_ATOMIC);
+        if (!ntn_urb_alloc[i])
+        {
+            printk(KERN_ERR "\n\ralloc_urb: kmalloc failed:%s:%d\n\r",__func__,__LINE__);
+            goto error;
+        }
+
+        dma_buf[i] = usb_alloc_coherent(dev->udev, ALLOC_SIZE, GFP_ATOMIC, &ntn_urb_alloc[i]->transfer_dma);
+        if (!dma_buf[i])
+        {
+            printk("\n\rusb_alloc_coherent NO MEMORY:%s:%d\n\r",__func__,__LINE__);
+            //retval = -ENOMEM;
+            goto error;
+        }
+    }
+
+    sema_init(&ntn_urb_context.ntn_sem, 15);
+#endif
 	return 0;
+
+#if (IOCTL_DEFINE == 1)
+error:
+    i-=1;
+    for(; i>=0 && i<20; i--)
+    {
+        usb_free_coherent(dev->udev, ALLOC_SIZE, dma_buf[i], ntn_urb_alloc[i]->transfer_dma);
+        //usb_free_coherent(ntn_urb_alloc[i]->dev, ALLOC_SIZE, ntn_urb_alloc[i]->transfer_buffer, ntn_urb_alloc[i]->transfer_dma);
+        usb_free_urb(ntn_urb_alloc[i]);
+    }
+	return -ENOMEM;
+#endif
 }
 
 
 static void neutrino_unbind(struct usbnet *dev, struct usb_interface *intf)
 {
+#if (IOCTL_DEFINE == 1)
+	int i=0;
+#endif
         struct ntn_data *priv = NULL;
 
 	DBGPR("ntn_dbg: In %s\n", __func__);
 	synopGMAC_rx_disable(dev);
 	synopGMAC_tx_disable(dev);
 
+#if (IOCTL_DEFINE == 1)
+    for(i = 0; i < 20; i++)
+    {
+        usb_free_coherent(dev->udev, ALLOC_SIZE, dma_buf[i], ntn_urb_alloc[i]->transfer_dma);
+        usb_free_urb(ntn_urb_alloc[i]);
+    }
+#endif
 
 	priv = (struct ntn_data *)dev->data[0];
 	if(!priv)
@@ -2660,7 +2847,8 @@ neutrino_tx_fixup(struct usbnet *dev, struct sk_buff *skb, gfp_t flags)
 			int ret;
 			ret = ntn_ptp_tx_hwtstamp(dev,skb);
 #endif
-			dev->out = priv->gptp_out; 
+			skb_set_queue_mapping(skb, NTN_TX_PTP);
+			//dev->out = priv->gptp_out;
 		}            
 	}
 	else if (eth_avb == ETH_TYPE_AVB)
@@ -2668,20 +2856,24 @@ neutrino_tx_fixup(struct usbnet *dev, struct sk_buff *skb, gfp_t flags)
 
 		if(eth_avb_class == ETH_TYPE_AVB_A)
 		{
-			dev->out = priv->avb_a_out;   
+			skb_set_queue_mapping(skb, NTN_TX_AVBA);
+			//dev->out = priv->avb_a_out;
 		}
 		else if(eth_avb_class == ETH_TYPE_AVB_B)
 		{
-			dev->out = priv->avb_b_out; 
+			skb_set_queue_mapping(skb, NTN_TX_AVBB);
+			//dev->out = priv->avb_b_out;
 		}
 		else
 		{
-			dev->out = priv->avb_a_out;
+			skb_set_queue_mapping(skb, NTN_TX_AVBA);
+			//dev->out = priv->avb_a_out;
 		}
 	}        
 	else
 	{
-		dev->out = priv->legacy_out;     
+		skb_set_queue_mapping(skb, NTN_TX_LEG);
+		//dev->out = priv->legacy_out;
 	}     
 
 	return skb;
@@ -2760,7 +2952,7 @@ static struct usb_driver neutrino_driver = {
 	.probe =	ntn_usbnet_probe,
 	.suspend =	neutrino_suspend,
 	.resume =	neutrino_resume,
-	.disconnect =	ntn_usbnet_disconnect,
+	.disconnect =	usbnet_disconnect,
 };
 
 static int neu_hsic_probe(struct platform_device *pdev)

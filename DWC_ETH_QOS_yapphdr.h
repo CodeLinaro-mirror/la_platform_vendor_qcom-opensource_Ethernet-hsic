@@ -89,8 +89,6 @@
 /* Macros for register Read & Write */
 #define NTN_REG_RD 0
 #define NTN_REG_WR 1
-#define NTN_PCIE_CONFIG_REG_RD 2
-#define NTN_PCIE_CONFIG_REG_WR 3
 
 #define DWC_ETH_QOS_POWERUP_MAGIC_CMD	1
 #define DWC_ETH_QOS_POWERDOWN_MAGIC_CMD	2

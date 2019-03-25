@@ -49,6 +49,7 @@
 //#include "ntn_reg_rw.h"
 
 //#define NTN_ACCESS_MAC 1
+#define DEBUG_REG_RDWR
 
 extern struct ntn_ptp_data ntn_pdata;
 extern struct ntn_data *pdata_phc;
@@ -66,13 +67,13 @@ void ntn_delay(u32 delay)
 
 static int ntn_reg_read_usb(struct usbnet *dev, u8 cmd, u16 value, u16 index, u16 size, void *data)
 {
-	int ret;
+	int ret = 0;
 //	BUG_ON(!dev);
 
 	ret = usbnet_read_cmd_nopm(dev, cmd, USB_DIR_IN | USB_TYPE_VENDOR |
-		 USB_RECIP_DEVICE, value, index, data, size);
+			 USB_RECIP_DEVICE, value, index, data, size);
 
-	if (unlikely(ret < 0))
+	if (unlikely(ret <= 0))
 		netdev_warn(dev->net, "Failed to read reg index 0x%04x: %d\n",
 			    index, ret);
 	return ret;
@@ -80,13 +81,13 @@ static int ntn_reg_read_usb(struct usbnet *dev, u8 cmd, u16 value, u16 index, u1
 
 static int ntn_reg_write_usb(struct usbnet *dev, u8 cmd, u16 value, u16 index, u16 size, void *data)
 {
-	int ret;
+	int ret = 0;
 //	BUG_ON(!dev);
 
 	ret = usbnet_write_cmd_nopm(dev, cmd, USB_DIR_OUT | USB_TYPE_VENDOR |
-		 USB_RECIP_DEVICE, value, index, data, size);
+			 USB_RECIP_DEVICE, value, index, data, size);
 
-	if (unlikely(ret < 0))
+	if (unlikely(ret <= 0))
 		netdev_warn(dev->net, "Failed to write reg index 0x%04x: %d\n",
 			    index, ret);
 	return ret;
@@ -105,25 +106,6 @@ static int ntn_reg_write_usb_async(struct usbnet *dev, u8 cmd, u16 value, u16 in
 				index, ret);
 	return ret;
 }
-
-int ntn_reg_read_8bits(struct usbnet *dev, u32 addr, u32 *val)
-{
-        int ret = 0;
-    	ret = ntn_reg_read_usb(dev, NTN_ACCESS_MAC, addr, 4, 4, val); // FIXME: have to Replace appropriate API
-        if(ret < 0)
-                printk("ERROR: ntn_reg_read: failed. Addr: 0x%08x, Val: 0x%08x.\n", addr, *val);
-        return ret;
-}
-
-int ntn_reg_write_8bits(struct usbnet *dev, u32 addr, u32 val)
-{
-        int ret;
-    	ret = ntn_reg_write_usb(dev, NTN_ACCESS_MAC, addr, 4, 4, &val); // FIXME: have to Replace appropriate API
-        if(ret < 0)
-                printk("ERROR: ntn_reg_write: failed. Addr: 0x%08x, Val: 0x%08x.\n", addr, val);
-        return ret;
-}
-
 
 int ntn_reg_read(struct usbnet *dev, u32 addr, u32 *val)
 {
@@ -186,64 +168,6 @@ int ntn_write_async(u32 addr, u32 val)
 }
 
 
-/**
- * The Low level function to set bits of a register in Hardware.
- * 
- * @param[in] pointer to the base of register map  
- * @param[in] Offset from the base
- * @param[in] Bit mask to set bits to logical 1 
- * \return  void 
- */
-void ntn_reg_set_bits(struct usbnet *dev, u32 addr, u32 bit_pos)
-{
-    u32 data;
-
-    ntn_reg_read(dev, addr, &data);
-    data |= bit_pos; 
-    //TR("%s !!!!!!!!!!!!!! addr = 0x%08x RegData = 0x%08x\n", __FUNCTION__, addr, data);
-    ntn_reg_write(dev, addr, data);
-    //TR("%s !!!!!!!!!!!!! addr = 0x%08x RegData = 0x%08x\n", __FUNCTION__, addr, data);
-    return;
-}
-
-/**
- * The Low level function to clear bits of a register in Hardware.
- * 
- * @param[in] pointer to the base of register map  
- * @param[in] Offset from the base
- * @param[in] Bit mask to clear bits to logical 0 
- * \return  void 
- */
-void ntn_reg_clear_bits(struct usbnet *dev, u32 addr, u32 bit_pos)
-{
-    u32 data;
-
-    ntn_reg_read(dev, addr, &data);
-    data &= (~bit_pos); 
-    //TR("%s !!!!!!!!!!!!!! addr = 0x%08x RegData = 0x%08x\n", __FUNCTION__, addr, data);
-    ntn_reg_write(dev, addr, data);
-    //TR("%s !!!!!!!!!!!!! addr = 0x%08x RegData = 0x%08x\n", __FUNCTION__, addr, data);
-    return;
-}
-
-/**
- * The Low level function to Check the setting of the bits.
- * 
- * @param[in] pointer to the base of register map  
- * @param[in] Offset from the base
- * @param[in] Bit mask to set bits to logical 1 
- * \return  returns TRUE if set to '1' returns FALSE if set to '0'. Result undefined there are no bit set in the bit_pos argument.
- * 
- */
-bool ntn_reg_check_bits(struct usbnet *dev, u32 addr, u32 bit_pos)
-{
-    u32 data;
-
-    ntn_reg_read(dev, addr, &data);
-    data &= bit_pos; 
-    if(data)  return true;
-    else	  return false;
-}
 
 u32 ntn_read_value(struct usbnet *dev, u32 addr)
 {
