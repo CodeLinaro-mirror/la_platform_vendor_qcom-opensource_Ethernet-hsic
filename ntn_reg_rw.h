@@ -51,17 +51,12 @@
 //#include "../../test/common/drv_intrf.h"
 
 void ntn_delay(u32 delay);
-int ntn_reg_read_8bits(struct usbnet *dev, u32 addr, u32 *val);
-int ntn_reg_write_8bits(struct usbnet *dev, u32 addr, u32 val);
 int ntn_read(u32 addr, u32 *val);
 int ntn_write(u32 addr, u32 val);
 int ntn_write_async(u32 addr, u32 val);
 int ntn_reg_read(struct usbnet *dev, u32 addr, u32 *val);
 int ntn_reg_write(struct usbnet *dev, u32 addr, u32 val);
 int ntn_reg_write_async(struct usbnet *dev, u32 addr, u32 val);
-void ntn_reg_set_bits(struct usbnet *dev, u32 addr, u32 bit_pos);
-void ntn_reg_clear_bits(struct usbnet *dev, u32 addr, u32 bit_pos);
-bool ntn_reg_check_bits(struct usbnet *dev, u32 addr, u32 bit_pos);
 u32 ntn_read_value(struct usbnet *dev, u32 addr);
 
 #endif //__NTN_REG_RW_H

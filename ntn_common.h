@@ -107,6 +107,10 @@
 
 #define NTN_TX_DMA_CH_CNT 5
 #define NTN_RX_DMA_CH_CNT 6
+#define NTN_TX_LEG			0
+#define NTN_TX_AVBA			1
+#define NTN_TX_AVBB			2
+#define NTN_TX_PTP			3
 
 #define NTN_TX_QUEUE_CNT (NTN_TX_DMA_CH_CNT)
 #define NTN_RX_QUEUE_CNT (NTN_RX_DMA_CH_CNT)
@@ -264,13 +268,6 @@
 #define NTN_MAX_ADDR_REG_CNT 32
 #define DWC_ETH_QOS_HTR_CNT (NTN_MAX_HASH_TABLE_SIZE/32)
 
-#define LEGACY_PIPE_IDX   0
-#define AVB_PIPE_IDX      1
-#define AVBCTL_PIPE_IDX   2
-#define GPTP_PIPE_IDX     3
-
-
-
 /* structure to hold MMC values */
 struct DWC_ETH_QOS_mmc_counters {
 	/* MMC TX counters */
@@ -400,6 +397,10 @@ struct ntn_data {
     unsigned gptp_out;
     unsigned avb_control;
     u32      kevent_pipe_flags;
+    #define LEGACY_PIPE_IDX   0
+    #define AVB_PIPE_IDX      1
+    #define AVBCTL_PIPE_IDX   2
+    #define GPTP_PIPE_IDX     3
     u32 flags;
     spinlock_t reg_lock;
     struct semaphore ptp_mutex;
@@ -516,7 +517,7 @@ enum synopGMAC_boolean
 #endif
 
 #define CHECK(ret, func)    \
-    if(0 != ret) {        \
+    if(0 > ret) {        \
         TR("%s: Failed at %s\n", __func__, func); \
         return ret; \
     }
@@ -548,7 +549,7 @@ struct ifr_data_struct_1722
 {
         uint32_t txred_len;
         uint32_t pkt_len;
-        uint8_t  data[200];
+        uint8_t  data[1500];
 };
 
 
@@ -568,7 +569,7 @@ struct AVB_BW_parameters {
 #define IOCTL_READ_TXDESC    SIOCDEVPRIVATE+5
 #define IOCTL_POWER_DOWN     SIOCDEVPRIVATE+6
 #define IOCTL_NTN_TIME       SIOCDEVPRIVATE+12
-#define IOCTL_EP1_TX         SIOCDEVPRIVATE+9
+#define IOCTL_AVB_A_EP2_TX   SIOCDEVPRIVATE+9
 #define IOCTL_HDMI           SIOCDEVPRIVATE+2
 #define IOCTL_PHY_LOOPBACK   SIOCDEVPRIVATE+10
 #define IOCTL_FREQ_FACTOR    SIOCDEVPRIVATE+8

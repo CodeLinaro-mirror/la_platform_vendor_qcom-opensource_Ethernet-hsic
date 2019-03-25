@@ -84,7 +84,6 @@
 // This is the IP's phy address. This is unique address for every MAC in the universe
 // //#define DEFAULT_MAC_ADDRESS   {0x18, 0x33, 0x45, 0x67, 0x89, 0xab}
 #define DEFAULT_MAC_ADDRESS {0xE8, 0xE0, 0xB7, 0xB5, 0x7D, 0xF8}
-//#define DEFAULT_MAC_ADDRESS {0xE8, 0xE0, 0xB7, 0xB8, 0x7D, 0xFA}
 #define WAKEUP_REG_LENGTH       8                               /*This is the reg length for wake up register configuration*/
 
 #define NTN_WRAPPER_DMA
@@ -109,7 +108,6 @@
 /******************************************************************************/
 /**                          Neutrino Base Address                           **/
 /******************************************************************************/
-#define  PCIE_OFFSET        (0x20000)           //TBD Confirm with final spec
 #define  MAC_OFFSET         (0x0000A000)            //TBD Confirm with final spec
 #define  INTC_OFFSET        (0x8000)            //TBD Confirm with final spec
 
@@ -118,9 +116,6 @@
 #define  BASE_ADDRESS       (NTN_REG_BASE_ADRS + MAC_OFFSET) //TBD This is for temporary purpose
 #define  MAC_BASE_ADDRESS   (NTN_REG_BASE_ADRS + MAC_OFFSET)
 #define  INTC_BASE_ADDRESS  (NTN_REG_BASE_ADRS + INTC_OFFSET)
-#define  PCIE_BASE_ADDRESS  (NTN_REG_BASE_ADRS + PCIE_OFFSET)
-
-
 
 #define  WRAPPER_OFFSET             (0x3000)            //TBD Confirm with final spec
 #define  WRAPPER_DMA_OFFSET         (0x3100)            //TBD Confirm with final spec
@@ -132,6 +127,22 @@
 #define  DMA_TX_CH_BASE_ADDRESS     (NTN_REG_BASE_ADRS + WRAPPER_DMA_TX_CH_OFFSET)
 #define  DMA_RX_CH_BASE_ADDRESS     (NTN_REG_BASE_ADRS + WRAPPER_DMA_RX_CH_OFFSET)
 /******************************************************************************/
+
+/* MAC Time stamp contorl reg bit fields */
+#define MAC_TCR_TSENA         0x00000001 /* Enable timestamp */
+#define MAC_TCR_TSCFUPDT      0x00000002 /* Enable Fine Timestamp Update */
+#define MAC_TCR_TSENALL       0x00000100 /* Enable timestamping for all packets */
+#define MAC_TCR_TSCTRLSSR     0x00000200 /* Enable Timestamp Digital Contorl (1ns accuracy )*/
+#define MAC_TCR_TSVER2ENA     0x00000400 /* Enable PTP packet processing for Version 2 Formate */
+#define MAC_TCR_TSIPENA       0x00000800 /* Enable processing of PTP over Ethernet Packets */
+#define MAC_TCR_TSIPV6ENA     0x00001000 /* Enable processing of PTP Packets sent over IPv6-UDP Packets */
+#define MAC_TCR_TSIPV4ENA     0x00002000 /* Enable processing of PTP Packets sent over IPv4-UDP Packets */
+#define MAC_TCR_TSEVENTENA    0x00004000 /* Enable Timestamp Snapshot for Event Messages */
+#define MAC_TCR_TSMASTERENA   0x00008000 /* Enable snapshot for Message Relevent to Master */
+#define MAC_TCR_SNAPTYPSEL_1  0x00010000 /* select PTP packets for taking snapshots */
+#define MAC_TCR_SNAPTYPSEL_2  0x00020000
+#define MAC_TCR_SNAPTYPSEL_3  0x00030000
+#define MAC_TCR_AV8021ASMEN   0x10000000 /* Enable AV 802.1AS Mode */
 
 /* virtual_registers Low Bit Macro Name's */
 #define TX_ERROR_COUNTERS_TX_ERRORS_HEARTBEAT_ERROR_LBIT_POS  0x4
@@ -39651,18 +39662,14 @@ SET_BITS(TX_CONTEXT_DESC_TDES2_SVT_HBIT_POS, TX_CONTEXT_DESC_TDES2_SVT_LBIT_POS,
         data = ((data >> 8) & DMA_TXCHINTMASK_CDEE_Mask);\
 } while(0)
 
-
 #define DMA_TXCH_CUR_DESC_RgWr(n, data) { ntn_write( DMA_TXCH_CUR_DESC_RgOffAddr(n),(u32)data);   }
 #define DMA_TXCH_CUR_DESC_RgRd(n, data) { ntn_read(DMA_TXCH_CUR_DESC_RgOffAddr(n),&data); }
-
 
 #define DMA_TXCH_CUR_BUFHA_RgWr(n, data) { ntn_write( DMA_TXCH_CUR_BUFHA_RgOffAddr(n),(u32)data);   }
 #define DMA_TXCH_CUR_BUFHA_RgRd(n, data) { ntn_read(DMA_TXCH_CUR_BUFHA_RgOffAddr(n),&data); }
 
-
 #define DMA_TXCH_CUR_BUFLA_RgWr(n, data) { ntn_write( DMA_TXCH_CUR_BUFLA_RgOffAddr(n),(u32)data);   }
 #define DMA_TXCH_CUR_BUFLA_RgRd(n, data) { ntn_read(DMA_TXCH_CUR_BUFLA_RgOffAddr(n),&data); }
-
 
 #define DMA_RXCHSTS_RC_LPOS 0
 #define DMA_RXCHSTS_RC_HPOS 0
@@ -41235,46 +41242,6 @@ SET_BITS(TX_CONTEXT_DESC_TDES2_SVT_HBIT_POS, TX_CONTEXT_DESC_TDES2_SVT_LBIT_POS,
         data = ((data >> NTN_INTC_INTINTXMASK1_MACLPI_StartPos) & NTN_INTC_INTINTXMASK1_MACLPI_Mask);\
 } while(0)
 
-/******************************************************************************/
-/**                          Neutrino PCIe registers                         **/
-/******************************************************************************/
-#define NTN_PCIE_RANGE00_UP_OFFSET_RgOffAddr  ((PCIE_BASE_ADDRESS + 0x6200))
-#define NTN_PCIE_RANGE00_EN_RgOffAddr         ((PCIE_BASE_ADDRESS + 0x6204))
-#define NTN_PCIE_RANGE00_UP_RPLC_RgOffAddr    ((PCIE_BASE_ADDRESS + 0x6208))
-#define NTN_PCIE_RANGE00_WIDTH_RgOffAddr      ((PCIE_BASE_ADDRESS + 0x620C))
-
-#define NTN_PCIE_RANGE00_UP_OFFSET_RgWr(data) do {\
-        ntn_write( NTN_PCIE_RANGE00_UP_OFFSET_RgOffAddr, (u32)data);\
-} while(0)
-
-#define NTN_PCIE_RANGE00_EN_RgWr(data) do {\
-        ntn_write( NTN_PCIE_RANGE00_EN_RgOffAddr,(u32) data);\
-} while(0)
-
-#define NTN_PCIE_RANGE00_UP_RPLC_RgWr(data) do {\
-        ntn_write( NTN_PCIE_RANGE00_UP_RPLC_RgOffAddr, (u32)data);\
-} while(0)
-
-#define NTN_PCIE_RANGE00_WIDTH_RgWr(data) do {\
-        ntn_write( NTN_PCIE_RANGE00_WIDTH_RgOffAddr,(u32) data);\
-} while(0)
-
-#define NTN_PCIE_RANGE00_UP_OFFSET_RgRd(data) do {\
-        ntn_read(NTN_PCIE_RANGE00_UP_OFFSET_RgOffAddr, (u32 *)&data);\
-} while(0)
-
-#define NTN_PCIE_RANGE00_EN_RgRd(data) do {\
-        ntn_read(NTN_PCIE_RANGE00_EN_RgOffAddr, (u32 *)&data);\
-} while(0)
-
-#define NTN_PCIE_RANGE00_UP_RPLC_RgRd(data) do {\
-        ntn_read(NTN_PCIE_RANGE00_UP_RPLC_RgOffAddr, (u32 *)&data);\
-} while(0)
-
-#define NTN_PCIE_RANGE00_WIDTH_RgRd(data) do {\
-        ntn_read(NTN_PCIE_RANGE00_WIDTH_RgOffAddr, (u32 *)&data);\
-} while(0)
-
 
 /* MAC_GMII_Address  = 0x200,  */
 enum GmacGmiiAddr
@@ -41608,53 +41575,18 @@ enum GmacTSControlReg
  ** Common functions
 ***********************************************************/
 s32 synopGMAC_set_mdc_clk_div(struct usbnet *dev, u32 clk_div_val);
-u32 synopGMAC_get_mdc_clk_div(struct usbnet *dev);
 s32 synopGMAC_read_phy_reg(struct usbnet *dev, u32 PhyBase, u32 RegOffset, u16 *data);
 s32 synopGMAC_write_phy_reg(struct usbnet *dev, u32 PhyBase, u32 RegOffset, u16 data);
-s32 synopGMAC_phy_loopback(struct usbnet *dev, bool loopback);
 s32 synopGMAC_read_version (struct usbnet *dev);
-s32 synopGMAC_reset (struct usbnet *dev);
-s32 synopGMAC_dma_bus_mode_init(struct usbnet *dev, u32 init_value );
-s32 synopGMAC_dma_control_init(struct usbnet *dev, u32 init_value);
-void synopGMAC_wd_enable(struct usbnet *dev);
-void synopGMAC_wd_disable(struct usbnet *dev);
-void synopGMAC_jab_enable(struct usbnet *dev);
-void synopGMAC_jab_disable(struct usbnet *dev);
-void synopGMAC_frame_burst_enable(struct usbnet *dev);
-void synopGMAC_frame_burst_disable(struct usbnet *dev);
-void synopGMAC_jumbo_frame_enable(struct usbnet *dev);
-void synopGMAC_jumbo_frame_disable(struct usbnet *dev);
-void synopGMAC_select_gmii(struct usbnet *dev);
-void synopGMAC_select_mii(struct usbnet *dev);
-void synopGMAC_rx_own_enable(struct usbnet *dev);
-void synopGMAC_rx_own_disable(struct usbnet *dev);
-void synopGMAC_loopback_on(struct usbnet *dev);
-void synopGMAC_loopback_off(struct usbnet *dev);
 void synopGMAC_set_full_duplex(struct usbnet *dev);
 void synopGMAC_set_half_duplex(struct usbnet *dev);
-void synopGMAC_retry_enable(struct usbnet *dev);
-void synopGMAC_retry_disable(struct usbnet *dev);
-void synopGMAC_pad_crc_strip_enable(struct usbnet *dev);
 s32 synopGMAC_check_phy_init (struct usbnet *dev, int loopback);
 s32 synopGMAC_set_mac_addr(struct usbnet *dev, u32 MacHigh, u32 MacLow, u8 *MacAddr);
 s32 synopGMAC_get_mac_addr(struct usbnet *dev, u32 MacHigh, u32 MacLow, u8 *MacAddr);
-void synopGMAC_promisc_enable(struct usbnet *dev);
 void synopGMAC_set_speed(struct usbnet *dev, u32 speed);
 /*******************PMT APIs***************************************/
-void synopGMAC_pmt_int_enable(struct usbnet *dev);
-void synopGMAC_pmt_int_disable(struct usbnet *dev);
-void synopGMAC_power_down_enable(struct usbnet *dev);
-void synopGMAC_power_down_disable(struct usbnet *dev);
-void synopGMAC_enable_pmt_interrupt(struct usbnet *dev);
-void synopGMAC_disable_pmt_interrupt(struct usbnet *dev);
-void synopGMAC_magic_packet_enable(struct usbnet *dev);
-void synopGMAC_wakeup_frame_enable(struct usbnet *dev);
-void synopGMAC_pmt_unicast_enable(struct usbnet *dev);
-bool synopGMAC_is_magic_packet_received(struct usbnet *dev);
-bool synopGMAC_is_wakeup_frame_received(struct usbnet *dev);
-void synopGMAC_write_wakeup_frame_register(struct usbnet *dev, u32 * filter_contents);
-void synopGMAC_rx_enable(struct usbnet *dev);
-void synopGMAC_tx_enable(struct usbnet *dev);
 void synopGMAC_rx_disable(struct usbnet *dev);
+void synopGMAC_rx_enable(struct usbnet *dev);
 void synopGMAC_tx_disable(struct usbnet *dev);
+void synopGMAC_tx_enable(struct usbnet *dev);
 

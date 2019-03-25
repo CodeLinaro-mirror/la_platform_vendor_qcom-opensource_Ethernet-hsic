@@ -46,13 +46,6 @@
 
 #include "ntn_ptp.h"
 
-
-/*  Delay generator */
-void plat_delay(u32 delay)
-{
-	while(delay--);
-}
-
 /* \brief This sequence is used configure MAC SSIR
 * \param[in] ptp_clock
 * \return Success or Failure
@@ -78,7 +71,6 @@ int config_sub_second_increment(unsigned long ptp_clock)
   else {
     val = ((1 * 1000000000ull) / ptp_clock);
   }
-  DBGPR("fine/coarse value %ld ptp clock %ld\n", val, ptp_clock);
 
   /* 0.465ns accurecy */
   if (GET_VALUE(varMAC_TCR, MAC_TCR_TSCTRLSSR_LPOS, MAC_TCR_TSCTRLSSR_HPOS) == 0) {
@@ -86,7 +78,7 @@ int config_sub_second_increment(unsigned long ptp_clock)
   }
 
   MAC_SSIR_SSINC_UdfWr(val);
-  DBGPR("increment value %lx\n", val);
+  DBGPR("increment value %lx\n",val);
 
   return Y_SUCCESS;
 }
@@ -101,37 +93,37 @@ int config_sub_second_increment(unsigned long ptp_clock)
 
 static unsigned long long get_systime(void)
 {
-  	unsigned long long ns;
-	  unsigned long varmac_stnsr;
-	unsigned long varmac_stsr1, varmac_stsr2;
+  unsigned long long ns = 0;
+  unsigned long varmac_stnsr = 0;
+  unsigned long varmac_stsr = 0;
+  unsigned long double_read_stsr = 0;
+  unsigned long double_read_stnsr = 0;
 
-	/* Read the seconds once */
-	MAC_STSR_RgRd(varmac_stsr1);
+  DBGPR("%s\n", __func__);
+  MAC_STSR_RgRd(varmac_stsr);
+  MAC_STNSR_RgRd(varmac_stnsr);
 
-	while (1) {
-		/* Read the nanoseconds */
-		MAC_STNSR_RgRd(varmac_stnsr);
-		/* Extract 30-bit value for Nano second register */
-		ns = GET_VALUE(varmac_stnsr, MAC_STNSR_TSSS_LPOS, MAC_STNSR_TSSS_HPOS);
+/* Double read seconds and nanoseconds */
+  MAC_STSR_RgRd(double_read_stsr);
 
-		/* Read the seconds again */
-		MAC_STSR_RgRd(varmac_stsr2);
+  /* Check for nano second roll over */
+  if(varmac_stsr != double_read_stsr)
+  {
+    MAC_STNSR_RgRd(double_read_stnsr);
+    varmac_stsr = double_read_stsr;
+    varmac_stnsr = double_read_stnsr;
+    DBGPR("Nano second roll over corrected");
+  }
 
-		/* If the seconds didn't roll over,
-		 * break and return the time
-		 */
-		if (varmac_stsr1 == varmac_stsr2) {
-			break;
-		}
+  /* Extract 30-bit value for Nano second register */
 
-		/* If the seconds did roll over, read the time again */
-		varmac_stsr1 = varmac_stsr2;
-		DBGPR("%s second rollover happend\n", __func__);
-	}
+  ns = GET_VALUE(varmac_stnsr, MAC_STNSR_TSSS_LPOS, MAC_STNSR_TSSS_HPOS);
 
-	/* Convert Total value in Nano second */
-	ns = ns + (varmac_stsr1 * 1000000000ull);
-	return ns;
+  /* convert sec/high time value to nanosecond */
+  /* Convert Total value in Nano second */
+  ns = ns + (varmac_stsr * 1000000000ull);
+
+  return ns;
 }
 
 
@@ -152,13 +144,10 @@ static int adjust_systime(unsigned int sec,
   unsigned long retryCount = 100000;
   unsigned long vy_count;
   volatile unsigned long varMAC_TCR;
-
   u64 data = 0;
-//	DBGPR("%s\n", __func__);
-  /* wait for previous(if any) time adjust/update to complete. */
 
-  DBGPR("%s sec = %ld nsec = %ld add_sub = %d ns_acc = %d\n", __func__,
-		sec, nsec, add_sub, one_nsec_accuracy);
+	DBGPR("%s\n", __func__);
+  /* wait for previous(if any) time adjust/update to complete. */
 
   /*Poll*/
   vy_count = 0;
@@ -223,7 +212,6 @@ static int adjust_systime(unsigned int sec,
     }
     vy_count++;
   }
-  DBGPR("value of TCR in adjust_systime %x\n", varMAC_TCR);
 
   return Y_SUCCESS;
 }
@@ -243,7 +231,7 @@ int config_addend(unsigned int data)
   unsigned long vy_count;
   volatile unsigned long varMAC_TCR;
 
-  DBGPR("%s data = %d\n", __func__, data);
+	DBGPR("%s\n", __func__);
   /* wait for previous(if any) added update to complete. */
 
   /*Poll*/
@@ -278,7 +266,6 @@ int config_addend(unsigned int data)
     }
     vy_count++;
   }
-  DBGPR("value of TCR in config_addend %x\n", varMAC_TCR);
 
   return Y_SUCCESS;
 }
@@ -299,14 +286,11 @@ int init_systime(unsigned int sec,
 {
   unsigned long retryCount = 100;
   unsigned long vy_count;
-  volatile unsigned long varMAC_TCR;
+  volatile unsigned long varMAC_TCR = 0;
   u64 data = 0;
 
-//	DBGPR("%s\n", __func__);
+	DBGPR("%s\n", __func__);
   /* wait for previous(if any) time initialize to complete. */
-
-   DBGPR("%s sec = %ld nsec = %ld\n", __func__, sec, nsec);
-
 
   /*Poll*/
   vy_count = 0;
@@ -344,7 +328,7 @@ int init_systime(unsigned int sec,
     }
 
     MAC_TCR_RgRd(varMAC_TCR);
-    DBGPR("value of TCR in init systime %lux\n", varMAC_TCR);
+    DBGPR("value of TCR in init systime %lx\n",varMAC_TCR);
     if (GET_VALUE(varMAC_TCR, MAC_TCR_TSINIT_LPOS, MAC_TCR_TSINIT_HPOS) == 0) {
       break;
     }
@@ -392,34 +376,30 @@ int ntn_ptp_adjfreq(struct ptp_clock_info *ptp, s32 ppb)
 {
 	struct ntn_data *pdata =
                 container_of(ptp, struct ntn_data, ptp_clock_ops);
-	u64 adj;
-	u32 diff, addend;
-	int neg_adj = 0;
+    //unsigned long flags;
+    u64 adj;
+    u32 diff, addend;
+    int neg_adj = 0;
 
-//	DBGPR("ntn_ptp_adjfreq\n");
-	if (ppb < 0) {
-		neg_adj = 1;
-		ppb = -ppb;
-	}
+	DBGPR("ntn_ptp_adjfreq\n");
+    if (ppb < 0) {
+        neg_adj = 1;
+        ppb = -ppb;
+    }
 
-	addend = pdata->default_addend;
-	adj = addend;
-	DBGPR("ntn_ptp_adjfreq: ppb %8x na %8x addend %8x\n",
-		ppb, neg_adj, addend);
-
-        adj *= ppb;
-        /*
-         * div_u64 will divided the "adj" by "1000000000ULL"
-         * and return the quotient.
-         */
-        diff = div_u64(adj, 1000000000ULL);
-        addend = neg_adj ? (addend - diff) : (addend + diff);
+    addend = pdata->default_addend;
+    adj = addend;
+    adj *= ppb;
+    /*
+    * div_u64 will divided the "adj" by "1000000000ULL"
+    * and return the quotient.
+    */
+    diff = div_u64(adj, 1000000000ULL);
+    addend = neg_adj ? (addend - diff) : (addend + diff);
 
 	down(&pdata->ptp_mutex);
 	config_addend(addend);
 	up(&pdata->ptp_mutex);
-
-	DBGPR("ntn_ptp_adjfreq ppb = %d addend = %d\n", ppb, addend);
 
 	return 0;
 }
@@ -446,11 +426,11 @@ int ntn_ptp_adjtime(struct ptp_clock_info *ptp, s64 delta)
         u32 quotient, reminder;
         int neg_adj = 0;
 
- DBGPR("%s %lld\n", __func__, delta);
-        if (delta < 0) {
-                neg_adj = 1;
-                delta =-delta;
-        }
+    DBGPR("%s\n", __func__);
+    if (delta < 0) {
+        neg_adj = 1;
+        delta =-delta;
+    }
 
         quotient = div_u64_rem(delta, 1000000000ULL, &reminder);
         sec = quotient;
@@ -481,30 +461,20 @@ int ntn_ptp_get_time(struct ptp_clock_info *ptp, struct timespec *ts)
 {
         struct ntn_data *pdata =
                 container_of(ptp, struct ntn_data, ptp_clock_ops);
-        u64 ns;
-        u32 reminder;
-	u64 temp = 0;
+    u64 ns;
+    u32 reminder;
+    u64 temp = 0;
 
-//	DBGPR("%s\n", __func__);
+    DBGPR("%s\n", __func__);
+    down(&pdata->ptp_mutex);
+    ns = get_systime();
+    up(&pdata->ptp_mutex);
 
-	ns = get_systime();
+    temp = div_u64_rem(ns, 1000000000ULL, &reminder);
+    ts->tv_sec = temp;
+    ts->tv_nsec = reminder;
 
-	temp = div_u64_rem(ns, 1000000000ULL, &reminder);
-        ts->tv_sec = temp;
-        ts->tv_nsec = reminder;
-
-#if 0
-	DBGPR("%s: tv_sec = %ld, tv_nsec = %ld\n",
-			 __func__, ts->tv_sec, ts->tv_nsec);
-	{
-		struct timespec now;
-		getnstimeofday(&now);
-		DBGPR("%s: tv_sec = %ld, tv_nsec = %ld\n",
-			 __func__, now.tv_sec, now.tv_nsec);
-	}
-#endif
-
-	return 0;
+    return 0;
 }
 
 
@@ -527,16 +497,11 @@ static int ntn_ptp_set_time(struct ptp_clock_info *ptp,
 {
         struct ntn_data *pdata =
                 container_of(ptp, struct ntn_data, ptp_clock_ops);
-#if 0
-	DBGPR("%s: ts->tv_sec = %ld, ts->tv_nsec = %ld\n",
-			__func__, ts->tv_sec, ts->tv_nsec);
-	{
-		struct timespec now;
-		getnstimeofday(&now);
-		DBGPR("%s: tv_sec = %ld, tv_nsec = %ld\n",
-			 __func__, now.tv_sec, now.tv_nsec);
-	}
-#endif
+
+    DBGPR("-->DWC_ETH_QOS_set_time: ts->tv_sec = %ld,"
+            "ts->tv_nsec = %ld\n", ts->tv_sec, ts->tv_nsec);
+
+
 	down(&pdata->ptp_mutex);
 
 	init_systime(ts->tv_sec, ts->tv_nsec);
@@ -549,10 +514,12 @@ static int ntn_ptp_set_time(struct ptp_clock_info *ptp,
 }
 
 
-static struct sk_buff *prev_skb=NULL, *prev_skb_rx=NULL;
+static struct sk_buff *prev_skb_rx=NULL;
 static u32 len;
-unsigned int tx_oui_track = 0;	
-unsigned int rx_oui_track = 0;	
+
+#define ARRAY_MAX_BUFFER 8
+static struct sk_buff *prev_skb_array[ARRAY_MAX_BUFFER]= {NULL};
+static unsigned int push_index = 0, pop_index = 0, count_null = 0;
 
 
 /*!
@@ -581,38 +548,14 @@ int ntn_ptp_tx_hwtstamp(struct usbnet *dev,
 	msg_type = (*((u8 *)stamp + 14));
 	msg_type &= 0xF; 
 
-#ifndef NTN_OUI_DEBUG
-
-        if (eth_type == ETH_TYPE_AVB_PTP && (msg_type == SYNC_MSG_TYPE || msg_type == PDELAY_RESP_MSG_TYPE || msg_type == PDELAY_REQ_MSG_TYPE))
-        {
-                prev_skb = skb_get(skb);
-        }
-        return 1;
-
-#else
-	static u32 tx_len;
 	if (eth_type == ETH_TYPE_AVB_PTP && (msg_type == SYNC_MSG_TYPE || msg_type == PDELAY_RESP_MSG_TYPE || msg_type == PDELAY_REQ_MSG_TYPE))
 	{
-		
-		prev_skb = skb_get(skb);
-		tx_len = skb->len;
-	
-		if(tx_oui_track!=0)	printk("TX sequence issue = %d\n", tx_oui_track);
-		tx_oui_track++;
-
+		prev_skb_array[push_index] = skb_get(skb);
+		push_index += 1;
+		if(push_index >= ARRAY_MAX_BUFFER)
+			push_index = 0;
 	}
-
-        else if ((eth_type == ETH_TYPE_AVB_PTP) && ((msg_type == 0x8 /* sync follow up*/) || (msg_type == 0xa /* pdly resp follow up */) || (msg_type == 0xb /* announce msg */)))
-	{
-		/* no need to do anything just return */
-		return 1;
-	}
-	else{
-		printk("Unexpected combination to save tx skb: Eth type = %x, msg_type = %x\n", eth_type, msg_type);
-		return 0;
-	}	
 	return 1;
-#endif
 }
 
 
@@ -643,162 +586,58 @@ int ntn_ptp_rx_hwtstamp(struct usbnet *dev,
         msg_type = (*((u8 *)stamp + 14));
         msg_type &= 0xF;
 
-#ifndef NTN_OUI_DEBUG
-        if (eth_type == ETH_TYPE_AVB_PTP && (msg_type == SYNC_MSG_TYPE || msg_type == PDELAY_RESP_MSG_TYPE || msg_type == PDELAY_REQ_MSG_TYPE))
-        {
-                prev_skb_rx = skb_get(skb);
-                len = skb->len;
-                skb->len = 0;
-                return 1;
-        }
-
-        if (eth_type == ETH_TYPE_VEND) {
-
-                vend_sub_type = (*((u8 *)stamp + 19));
-                hw_time = le32_to_cpu(*(stamp + 6));
-                hw_time |= (u64)le32_to_cpu(*(stamp + 7)) << 32;
-                hw_time = (*(stamp + 6));
-                hw_time |= (u64)(*(stamp + 7)) << 32;
-                hw_time = cpu_to_be64(hw_time);
-
-                if (vend_sub_type ==  0x01)  /*ETH_VEND_SUB_TYPE_gPTP_TX_TS*/
-                {
-				if (NULL == prev_skb) {
-					DBGPR("%s Null prev tx skb\n", __func__);
-					return 0;
-				}
-
-                        ntn_ptp_systim_to_hwtstamp(dev, &shhwtstamps, hw_time);
-                        skb_tstamp_tx(prev_skb, &shhwtstamps);
-                        dev_kfree_skb_any(prev_skb);
-			prev_skb = NULL;
-                }
-
-                else if(vend_sub_type ==  0x00)
-                {
-			/* In case that the first packet is an OUI... */
-			if (prev_skb_rx == NULL)
-			{
-				DBGPR("%s OUI packet\n", __func__);
-				dev_kfree_skb_any(skb);
-				return 1;
-			}
-
-                        prev_skb_rx->len = len;
-                        len = prev_skb_rx->len - skb->len;
-
-                        ntn_ptp_systim_to_hwtstamp(dev, skb_hwtstamps(skb), hw_time);
-                        skb_put(skb, len);
-                        memcpy(skb->data, prev_skb_rx->data, prev_skb_rx->len);
-                        dev_kfree_skb_any(prev_skb_rx);
-                }
-        }
-
-        return 0;
-
-#else
-	if(skb == NULL)
-	{
-		printk("NULL skb in ntn_ptp_rx_hwtstamp\n");
-		return 0;
-	}
-		
-	if(stamp == NULL)
-	{
-		printk("NULL stamp in ntn_ptp_rx_hwtstamp\n");
-		return 0;
-	}
-		
-	eth_type = *((u16 *)stamp + 6);
-	eth_type = cpu_to_be16(eth_type);
-	msg_type = (*((u8 *)stamp + 14));
-	msg_type &= 0xF;
-
-	if ((eth_type == ETH_TYPE_AVB_PTP) && ((msg_type == SYNC_MSG_TYPE) || (msg_type == PDELAY_RESP_MSG_TYPE) || (msg_type == PDELAY_REQ_MSG_TYPE)))
+	if (eth_type == ETH_TYPE_AVB_PTP && (msg_type == SYNC_MSG_TYPE || msg_type == PDELAY_RESP_MSG_TYPE || msg_type == PDELAY_REQ_MSG_TYPE))
 	{
 		prev_skb_rx = skb_get(skb);
 		len = skb->len;
 		skb->len = 0;
-	
-		if(rx_oui_track!=0)	printk("RX sequence issue = %d\n", rx_oui_track);
-		rx_oui_track++ ;
-
-		return 1 ;
-	}
-
-        else if ((eth_type == ETH_TYPE_AVB_PTP) && ((msg_type == 0x8 /* sync follow up*/) || (msg_type == 0xa /* pdly resp follow up */) || (msg_type == 0xb /* announce msg */)))
-	{
-		/* no need to do anything just return */
 		return 1;
 	}
 
-	else if (eth_type == ETH_TYPE_VEND) {
-
+	if (eth_type == ETH_TYPE_VEND) {
 		vend_sub_type = (*((u8 *)stamp + 19));
-		hw_time = le32_to_cpu(*(stamp + 6));
-		hw_time |= (u64)le32_to_cpu(*(stamp + 7)) << 32;
 		hw_time = (*(stamp + 6));
 		hw_time |= (u64)(*(stamp + 7)) << 32;
 		hw_time = cpu_to_be64(hw_time);
-		if ((vend_sub_type ==  0x01)) //ETH_VEND_SUB_TYPE_gPTP_TX_TS
-		{	
-			
-				if(tx_oui_track == 0){
-					printk("Ignoring TX OUI as it is orphan = %d\n", tx_oui_track);
-					return 1;
-				}
-				if(tx_oui_track!=1)	printk("TX sequence issue when OUI received = %d\n", tx_oui_track);
-				tx_oui_track = 0;	
 
-				if(NULL == prev_skb){
-					printk("Null prev tx skb\n");
-					return 0;
-				}
-
-
-
-				ntn_ptp_systim_to_hwtstamp(dev, &shhwtstamps, hw_time);
-				skb_tstamp_tx(prev_skb, &shhwtstamps);
-				dev_kfree_skb_any(prev_skb); 
-
-	
-		}
-		else if(vend_sub_type ==  0x00) //ETH_VEND_SUB_TYPE_gPTP_RX_TS
+		if (vend_sub_type ==  0x01)  /*ETH_VEND_SUB_TYPE_gPTP_TX_TS*/
 		{
-#if 1
-			if(rx_oui_track == 0){
-				printk("Ignoring RX OUI as it is orphan = %d\n", rx_oui_track);
-				return 1;
+			if(prev_skb_array[pop_index] != NULL)
+			{
+				ntn_ptp_systim_to_hwtstamp(dev, &shhwtstamps, hw_time);
+				skb_tstamp_tx(prev_skb_array[pop_index], &shhwtstamps);
+				dev_kfree_skb_any(prev_skb_array[pop_index]);
+				prev_skb_array[pop_index] = NULL;
+				pop_index += 1;
+				if(pop_index == ARRAY_MAX_BUFFER)
+					pop_index = 0;
+				skb->len = 0;
 			}
-			if(rx_oui_track!=1)	printk("RX sequence issue when OUI received = %d\n", rx_oui_track);
-			rx_oui_track = 0;
-#endif
-			if(NULL == prev_skb_rx){
-				printk("Null prev rx skb\n");
-				return 0;
+			else {  // Should never happen
+				printk("NULL %d\n",++count_null);
+				skb->len = 0;
+			}
+		}
+
+		else if(vend_sub_type ==  0x00)
+		{
+			if (prev_skb_rx == NULL) {
+				printk("!!prev_skb_rx is NULL!\n");
+				skb->len = 0;
+				return 1;
 			}
 
 			prev_skb_rx->len = len;
 			len = prev_skb_rx->len - skb->len;
 
 			ntn_ptp_systim_to_hwtstamp(dev, skb_hwtstamps(skb), hw_time);
-			
 			skb_put(skb, len);
 			memcpy(skb->data, prev_skb_rx->data, prev_skb_rx->len);
-
-			dev_kfree_skb_any(prev_skb_rx);	
- 		}
-		else{
-			printk("Found unidentified OUI\n");
-			dev_kfree_skb_any(skb);
+			dev_kfree_skb_any(prev_skb_rx);
 		}
 	}
-	else{
-		printk("Unexpected combination: Eth type = %x, msg_type = %x\n", eth_type, msg_type);
-		return 0;
-	}
+
 	return 0;
-#endif
 }
 
 
@@ -826,30 +665,23 @@ int ntn_ptp_hwtstamp_ioctl(struct net_device *net,
 	struct hwtstamp_config config;
 	u32 tsync_tx_ctl = 0;
 	u32 tsync_rx_ctl = 0;
-	bool is_l4 = false;
-	bool is_l2 = false;
-	u64 ptp_temp;
-	unsigned int default_addend_local;
+	u32 ptp_v2 = 0;
+	u32 tstamp_all = 0;
+	u32 ptp_over_ipv4_udp = 0;
+	u32 ptp_over_ipv6_udp = 0;
+	u32 ptp_over_ethernet = 0;
+	u32 snap_type_sel = 0;
+	u32 ts_master_en = 0;
+	u32 ts_event_en = 0;
+	u32 av_8021asm_en = 0;
+	u32 varMAC_TCR = 0;
 	struct timespec now;
-
+	u32 addend = 0;
+	struct usbnet *dev = netdev_priv(net);
 	struct ntn_data *priv = NULL;
-
-	DBGPR("%s\n", __func__);
-
-	if (ntn_pdata.dev) {
-		if (ntn_pdata.dev->data[0]) {
-			priv = (struct ntn_data *) ntn_pdata.dev->data[0];
-			DBGPR("%s prv present\n", __func__);
-		}
-	}
-
 
 	if (copy_from_user(&config, ifr->ifr_data, sizeof(config)))
 		return -EFAULT;
-
-	DBGPR("config.flags = %#x, tx_type = %#x, rx_filter = %#x\n",
-		config.flags, config.tx_type, config.rx_filter);
-
 
 	if (config.flags)
 		return -EINVAL;
@@ -857,63 +689,161 @@ int ntn_ptp_hwtstamp_ioctl(struct net_device *net,
 	switch (config.tx_type) {
 		case HWTSTAMP_TX_OFF:
 			tsync_tx_ctl = 0;
+			break;
 		case HWTSTAMP_TX_ON:
+			tsync_tx_ctl = 1;
 			break;
 		default:
 			return -ERANGE;
 	}
+	priv = (struct ntn_data *)dev->data[0];
 
 	switch (config.rx_filter) {
-		case HWTSTAMP_FILTER_NONE:
-			tsync_rx_ctl = 0;
-			break;
-		case HWTSTAMP_FILTER_PTP_V1_L4_SYNC:
-			tsync_rx_ctl |= GmacTSCLKTYPE;
-			is_l4 = true;
-			break;
-		case HWTSTAMP_FILTER_PTP_V2_EVENT:
-		case HWTSTAMP_FILTER_PTP_V2_L2_EVENT:
-		case HWTSTAMP_FILTER_PTP_V2_L4_EVENT:
-		case HWTSTAMP_FILTER_PTP_V2_SYNC:
-		case HWTSTAMP_FILTER_PTP_V2_L2_SYNC:
-		case HWTSTAMP_FILTER_PTP_V2_L4_SYNC:
-		case HWTSTAMP_FILTER_PTP_V2_DELAY_REQ:
-		case HWTSTAMP_FILTER_PTP_V2_L2_DELAY_REQ:
-		case HWTSTAMP_FILTER_PTP_V2_L4_DELAY_REQ:
-			/* Enable event message time stamping */
-			config.rx_filter = config.rx_filter;
+	/* time stamp no incoming packet at all */
+	case HWTSTAMP_FILTER_NONE:
+		config.rx_filter = HWTSTAMP_FILTER_NONE;
+		break;
 
+	/* PTP v1, UDP, any kind of event packet */
+	case HWTSTAMP_FILTER_PTP_V1_L4_EVENT:
+		config.rx_filter = HWTSTAMP_FILTER_PTP_V1_L4_EVENT;
+		/* take time stamp for all event messages */
+		snap_type_sel = MAC_TCR_SNAPTYPSEL_1;
 
-			config_sub_second_increment(DWC_ETH_QOS_SYSCLOCK);
+		ptp_over_ipv4_udp = MAC_TCR_TSIPV4ENA;
+		ptp_over_ipv6_udp = MAC_TCR_TSIPV6ENA;
+		break;
 
-			ptp_temp = (u64)(50000000ULL << 32);
-			default_addend_local = div_u64(ptp_temp, DWC_ETH_QOS_SYSCLOCK);
-			if (priv)
-				priv->default_addend = default_addend_local;
-			config_addend(default_addend_local);
+	/* PTP v1, UDP, Sync packet */
+	case HWTSTAMP_FILTER_PTP_V1_L4_SYNC:
+		config.rx_filter = HWTSTAMP_FILTER_PTP_V1_L4_SYNC;
+		/* take time stamp for SYNC messages only */
+		ts_event_en = MAC_TCR_TSEVENTENA;
 
-			getnstimeofday(&now);
-			init_systime(now.tv_sec, now.tv_nsec);
-#if 0
-			{
-				struct timespec now_local;
-				getnstimeofday(&now_local);
-				DBGPR("%s: current time tv_sec = %ld tv_nsec = %ld\n",
-					 __func__, now_local.tv_sec, now_local.tv_nsec);
-			}
-#endif
-			break;
-		case HWTSTAMP_FILTER_PTP_V1_L4_EVENT:
-		case HWTSTAMP_FILTER_ALL:
+		ptp_over_ipv4_udp = MAC_TCR_TSIPV4ENA;
+		ptp_over_ipv6_udp = MAC_TCR_TSIPV6ENA;
+		break;
 
-		default:
-			config.rx_filter = HWTSTAMP_FILTER_NONE;
-			return -ERANGE;
+	/* PTP v1, UDP, Delay_req packet */
+	case HWTSTAMP_FILTER_PTP_V1_L4_DELAY_REQ:
+		config.rx_filter = HWTSTAMP_FILTER_PTP_V1_L4_DELAY_REQ;
+		/* take time stamp for Delay_Req messages only */
+		ts_master_en = MAC_TCR_TSMASTERENA;
+		ts_event_en = MAC_TCR_TSEVENTENA;
+
+		ptp_over_ipv4_udp = MAC_TCR_TSIPV4ENA;
+		ptp_over_ipv6_udp = MAC_TCR_TSIPV6ENA;
+		break;
+
+	/* PTP v2, UDP, any kind of event packet */
+	case HWTSTAMP_FILTER_PTP_V2_L4_EVENT:
+		config.rx_filter = HWTSTAMP_FILTER_PTP_V2_L4_EVENT;
+		ptp_v2 = MAC_TCR_TSVER2ENA;
+		/* take time stamp for all event messages */
+		snap_type_sel = MAC_TCR_SNAPTYPSEL_1;
+
+		ptp_over_ipv4_udp = MAC_TCR_TSIPV4ENA;
+		ptp_over_ipv6_udp = MAC_TCR_TSIPV6ENA;
+		break;
+
+	/* PTP v2, UDP, Sync packet */
+	case HWTSTAMP_FILTER_PTP_V2_L4_SYNC:
+		config.rx_filter = HWTSTAMP_FILTER_PTP_V2_L4_SYNC;
+		ptp_v2 = MAC_TCR_TSVER2ENA;
+		/* take time stamp for SYNC messages only */
+		ts_event_en = MAC_TCR_TSEVENTENA;
+
+		ptp_over_ipv4_udp = MAC_TCR_TSIPV4ENA;
+		ptp_over_ipv6_udp = MAC_TCR_TSIPV6ENA;
+		break;
+
+	/* PTP v2, UDP, Delay_req packet */
+	case HWTSTAMP_FILTER_PTP_V2_L4_DELAY_REQ:
+		config.rx_filter = HWTSTAMP_FILTER_PTP_V2_L4_DELAY_REQ;
+		ptp_v2 = MAC_TCR_TSVER2ENA;
+		/* take time stamp for Delay_Req messages only */
+		ts_master_en = MAC_TCR_TSMASTERENA;
+		ts_event_en = MAC_TCR_TSEVENTENA;
+
+		ptp_over_ipv4_udp = MAC_TCR_TSIPV4ENA;
+		ptp_over_ipv6_udp = MAC_TCR_TSIPV6ENA;
+		break;
+
+	/* PTP v2/802.AS1, any layer, any kind of event packet */
+	case HWTSTAMP_FILTER_PTP_V2_EVENT:
+		config.rx_filter = HWTSTAMP_FILTER_PTP_V2_EVENT;
+		ptp_v2 = MAC_TCR_TSVER2ENA;
+		/* take time stamp for all event messages */
+		snap_type_sel = MAC_TCR_SNAPTYPSEL_1;
+
+		ptp_over_ipv4_udp = MAC_TCR_TSIPV4ENA;
+		ptp_over_ipv6_udp = MAC_TCR_TSIPV6ENA;
+		ptp_over_ethernet = MAC_TCR_TSIPENA;
+		av_8021asm_en = MAC_TCR_AV8021ASMEN;
+		break;
+
+	/* PTP v2/802.AS1, any layer, Sync packet */
+	case HWTSTAMP_FILTER_PTP_V2_SYNC:
+		config.rx_filter = HWTSTAMP_FILTER_PTP_V2_SYNC;
+		ptp_v2 = MAC_TCR_TSVER2ENA;
+		/* take time stamp for SYNC messages only */
+		ts_event_en = MAC_TCR_TSEVENTENA;
+
+		ptp_over_ipv4_udp = MAC_TCR_TSIPV4ENA;
+		ptp_over_ipv6_udp = MAC_TCR_TSIPV6ENA;
+		ptp_over_ethernet = MAC_TCR_TSIPENA;
+		av_8021asm_en = MAC_TCR_AV8021ASMEN;
+		break;
+
+	/* PTP v2/802.AS1, any layer, Delay_req packet */
+	case HWTSTAMP_FILTER_PTP_V2_DELAY_REQ:
+		config.rx_filter = HWTSTAMP_FILTER_PTP_V2_DELAY_REQ;
+		ptp_v2 = MAC_TCR_TSVER2ENA;
+		/* take time stamp for Delay_Req messages only */
+		ts_master_en = MAC_TCR_TSMASTERENA;
+		ts_event_en = MAC_TCR_TSEVENTENA;
+
+		ptp_over_ipv4_udp = MAC_TCR_TSIPV4ENA;
+		ptp_over_ipv6_udp = MAC_TCR_TSIPV6ENA;
+		ptp_over_ethernet = MAC_TCR_TSIPENA;
+		av_8021asm_en = MAC_TCR_AV8021ASMEN;
+		break;
+
+	/* time stamp any incoming packet */
+	case HWTSTAMP_FILTER_ALL:
+		config.rx_filter = HWTSTAMP_FILTER_ALL;
+		tstamp_all = MAC_TCR_TSENALL;
+		break;
+
+	default:
+		return -ERANGE;
 	}
+	tsync_rx_ctl = ((config.rx_filter == HWTSTAMP_FILTER_NONE) ? 0 : 1);
 
-	DBGPR("config.flags = %#x, tx_type = %#x, rx_filter = %#x\n",
-		config.flags, config.tx_type, config.rx_filter);
+	if(!tsync_tx_ctl && !tsync_rx_ctl)
+	{
+		/* disable hw time stamping */
+		ntn_write(MAC_TCR_RgOffAddr, varMAC_TCR);
+	}
+	else
+	{
+		varMAC_TCR = (MAC_TCR_TSENA | MAC_TCR_TSCFUPDT | MAC_TCR_TSCTRLSSR |
+				tstamp_all | ptp_v2 | ptp_over_ethernet | ptp_over_ipv6_udp |
+				ptp_over_ipv4_udp | ts_event_en | ts_master_en |
+				snap_type_sel | av_8021asm_en);
 
+		if (!priv->one_nsec_accuracy)
+			varMAC_TCR &= ~MAC_TCR_TSCTRLSSR;
+		/* configuring the hardware timestamp in MAC_Timestamp_Control register (0x4000_AB00)*/
+		ntn_write(MAC_TCR_RgOffAddr, varMAC_TCR);
+		config_sub_second_increment(DWC_ETH_QOS_SYSCLOCK);
+		addend = priv->default_addend;
+		config_addend(addend);
+
+		/* updating the ntn time with present Host time*/
+		getnstimeofday(&now);
+		init_systime(now.tv_sec, now.tv_nsec);
+	}
 	return copy_to_user(ifr->ifr_data, &config, sizeof(config)) ?
 		-EFAULT : 0;
 }
@@ -998,12 +928,7 @@ int ntn_ptp_init(struct ntn_data *pdata)
 		printk(KERN_ALERT "Added PTP HW clock successfully\n");
 	}
 
-        return ret;
-
-//no_hw_ptp:
-//        return ret;
-
-
+    return ret;
 }
 
 
