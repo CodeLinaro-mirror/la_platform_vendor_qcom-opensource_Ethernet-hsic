@@ -1762,6 +1762,9 @@ static void synopGMAC_linux_cable_unplug_function(void)
 	struct ntn_data *priv = (struct ntn_data *)dev->data[0]; 
 	int new_state = 0;
 
+	if(priv->drv_suspend_state == 1)
+		return ;
+
 	if(0 != synopGMAC_read_phy_reg(dev, priv->phy_id, PHY_CTRL_STATUS_REG, &data)){
 		printk("%s: Error while reading Phy control status register \n",__func__);
 	}
@@ -2253,6 +2256,9 @@ static void ntn_set_rx_mode(struct net_device *net)
 	int mode, i;
 
 	DBGPR("-->DWC_ETH_QOS_set_rx_mode \n");
+
+	if(!netif_carrier_ok(net))
+		return;
 
 	if (net->flags & IFF_PROMISC) {
 		DBGPR("PROMISCUOUS MODE (Accept all packets irrespective of DA)\n");
