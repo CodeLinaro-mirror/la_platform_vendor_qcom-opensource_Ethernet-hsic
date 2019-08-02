@@ -45,8 +45,21 @@
 #include <linux/kernel.h>
 #include <linux/pm_runtime.h>
 #include <linux/debugfs.h>
+#include "ntn_common.h"
 #define DRIVER_VERSION		"22-Aug-2005"
 
+struct ntn_usbnet {
+  struct usbnet dev;
+	/* added three additional queues */
+	struct sk_buff_head txq_ptp;
+	struct sk_buff_head txq_avba;
+	struct sk_buff_head txq_avbb;
+};
+
+/* additional events */
+#define EVENT_TX_AVBA_HALT    13
+#define EVENT_TX_AVBB_HALT    14
+#define EVENT_TX_PTP_HALT     15
 
 /*-------------------------------------------------------------------------*/
 
@@ -61,7 +74,8 @@
  * more before an irq is required, under load.  Jumbograms change
  * the equation.
  */
-#define	MAX_QUEUE_MEMORY	(60 * 20480)
+//#define	MAX_QUEUE_MEMORY	(90 * 1518)
+//#define	MAX_QUEUE_MEMORY	(60 * 20480)
 #define	RX_QLEN(dev)		((dev)->rx_qlen)
 #define	TX_QLEN(dev)		((dev)->tx_qlen)
 
@@ -196,6 +210,23 @@ static enum skb_state defer_bh(struct usbnet *dev, struct sk_buff *skb,
 	return old_state;
 }
 
+/* some work can't be done in tasklets, so we use keventd
+ *
+ * NOTE:  annoying asymmetry:  if it's active, schedule_work() fails,
+ * but tasklet_schedule() doesn't.  hope the failure is rare.
+ */
+void ntn_usbnet_defer_kevent (struct usbnet *dev, int work)
+{
+	set_bit (work, &dev->flags);
+	if (!schedule_work (&dev->kevent)) {
+		if (net_ratelimit())
+			netdev_err(dev->net, "kevent %d may have been dropped\n", work);
+	} else {
+		netdev_dbg(dev->net, "kevent %d scheduled\n", work);
+	}
+}
+
+
 /*-------------------------------------------------------------------------*/
 static void ntn_rx_complete (struct urb *urb);
 
@@ -217,14 +248,18 @@ static int ntn_rx_submit (struct usbnet *dev, struct urb *urb, gfp_t flags,
 		return -ENOLINK;
 	}
 
-	if (pipe == priv->avb_in)
+	if (pipe == priv->avb_in){
 		index = AVB_PIPE_IDX;
-	else if (pipe == priv->avb_control)
+	}
+	else if (pipe == priv->avb_control){
 		index = AVBCTL_PIPE_IDX;
-	else if (pipe == priv->gptp_in)
+	}
+	else if (pipe == priv->gptp_in){
 		index = GPTP_PIPE_IDX;
-	else
+	}
+	else {
 		index = LEGACY_PIPE_IDX;
+	}
 
 	/* prevent rx skb allocation when error ratio is high */
 	if (test_bit(EVENT_RX_KILL, &dev->flags)) {
@@ -465,6 +500,191 @@ found:
 	return count;
 }
 
+/*-------------------------------------------------------------------------*/
+
+/* precondition: never called in_interrupt */
+static void usbnet_terminate_urbs(struct ntn_usbnet *pdata)
+{
+	struct usbnet *dev;
+	DECLARE_WAITQUEUE(wait, current);
+	int temp;
+
+	dev = &(pdata->dev);
+
+	/* ensure there are no more active urbs */
+	add_wait_queue(&dev->wait, &wait);
+	set_current_state(TASK_UNINTERRUPTIBLE);
+	temp = unlink_urbs(dev, &dev->txq) +
+				 unlink_urbs(dev, &pdata->txq_ptp) +
+				 unlink_urbs(dev, &pdata->txq_avba) +
+				 unlink_urbs(dev, &pdata->txq_avbb) +
+				 unlink_urbs(dev, &dev->rxq);
+
+	/* maybe wait for deletions to finish. */
+	while (!skb_queue_empty(&dev->rxq)
+		&& !skb_queue_empty(&dev->txq)
+		&& !skb_queue_empty(&pdata->txq_ptp)
+		&& !skb_queue_empty(&pdata->txq_avba)
+		&& !skb_queue_empty(&pdata->txq_avbb)
+		&& !skb_queue_empty(&dev->done)) {
+			schedule_timeout(msecs_to_jiffies(UNLINK_TIMEOUT_MS));
+			set_current_state(TASK_UNINTERRUPTIBLE);
+			netif_dbg(dev, ifdown, dev->net,
+				  "waited for %d urb completions\n", temp);
+	}
+	set_current_state(TASK_RUNNING);
+	remove_wait_queue(&dev->wait, &wait);
+}
+
+int ntn_usbnet_stop (struct net_device *net)
+{
+	struct ntn_usbnet		*pdata = netdev_priv(net);
+	struct usbnet		*dev;
+	struct driver_info	*info;
+	int			retval, pm;
+
+	dev = &(pdata->dev);
+	info = dev->driver_info;
+
+	clear_bit(EVENT_DEV_OPEN, &dev->flags);
+	netif_stop_queue (net);
+
+	netif_info(dev, ifdown, dev->net,
+		   "stop stats: rx/tx %lu/%lu, errs %lu/%lu\n",
+		   net->stats.rx_packets, net->stats.tx_packets,
+		   net->stats.rx_errors, net->stats.tx_errors);
+
+	/* to not race resume */
+	pm = usb_autopm_get_interface(dev->intf);
+	/* allow minidriver to stop correctly (wireless devices to turn off
+	 * radio etc) */
+	if (info->stop) {
+		retval = info->stop(dev);
+		if (retval < 0)
+			netif_info(dev, ifdown, dev->net,
+				   "stop fail (%d) usbnet usb-%s-%s, %s\n",
+				   retval,
+				   dev->udev->bus->bus_name, dev->udev->devpath,
+				   info->description);
+	}
+
+	if (!(info->flags & FLAG_AVOID_UNLINK_URBS))
+		usbnet_terminate_urbs(pdata);
+
+	usbnet_status_stop(dev);
+
+	usbnet_purge_paused_rxq(dev);
+
+	/* deferred work (task, timer, softirq) must also stop.
+	 * can't flush_scheduled_work() until we drop rtnl (later),
+	 * else workers could deadlock; so make workers a NOP.
+	 */
+	dev->flags = 0;
+	del_timer_sync (&dev->delay);
+	destroy_workqueue(usbnet_wq);
+	if (!pm)
+		usb_autopm_put_interface(dev->intf);
+
+	if (info->manage_power &&
+	    !test_and_clear_bit(EVENT_NO_RUNTIME_PM, &dev->flags))
+		info->manage_power(dev, 0);
+	else
+		usb_autopm_put_interface(dev->intf);
+
+	return 0;
+}
+
+/*-------------------------------------------------------------------------*/
+
+/* posts reads, and enables write queuing
+   precondition: never called in_interrupt */
+
+int ntn_usbnet_open (struct net_device *net)
+{
+	struct ntn_usbnet		*pdata = netdev_priv(net);
+	struct usbnet		*dev;
+	int			retval;
+	struct driver_info	*info;
+
+	dev = &(pdata->dev);
+	info = dev->driver_info;
+
+	if ((retval = usb_autopm_get_interface(dev->intf)) < 0) {
+		netif_info(dev, ifup, dev->net,
+			   "resumption fail (%d) usbnet usb-%s-%s, %s\n",
+			   retval,
+			   dev->udev->bus->bus_name,
+			   dev->udev->devpath,
+			   info->description);
+		goto done_nopm;
+	}
+
+	/* put into "known safe" state */
+	if (info->reset && (retval = info->reset (dev)) < 0) {
+		netif_info(dev, ifup, dev->net,
+			   "open reset fail (%d) usbnet usb-%s-%s, %s\n",
+			   retval,
+			   dev->udev->bus->bus_name,
+			   dev->udev->devpath,
+			   info->description);
+		goto done;
+	}
+
+	/* hard_mtu or rx_urb_size may change in reset() */
+	usbnet_update_max_qlen(dev);
+
+	/* insist peer be connected */
+	if (info->check_connect && (retval = info->check_connect (dev)) < 0) {
+		netif_dbg(dev, ifup, dev->net, "can't open; %d\n", retval);
+		goto done;
+	}
+
+	/* start any status interrupt transfer */
+	if (dev->interrupt) {
+		retval = usbnet_status_start(dev, GFP_KERNEL);
+		if (retval < 0) {
+			netif_err(dev, ifup, dev->net,
+				  "intr submit %d\n", retval);
+			goto done;
+		}
+	}
+
+	set_bit(EVENT_DEV_OPEN, &dev->flags);
+	netif_start_queue (net);
+	netif_info(dev, ifup, dev->net,
+		   "open: enable queueing (rx %d, tx %d) mtu %d %s framing\n",
+		   (int)RX_QLEN(dev), (int)TX_QLEN(dev),
+		   dev->net->mtu,
+		   (dev->driver_info->flags & FLAG_FRAMING_NC) ? "NetChip" :
+		   (dev->driver_info->flags & FLAG_FRAMING_GL) ? "GeneSys" :
+		   (dev->driver_info->flags & FLAG_FRAMING_Z) ? "Zaurus" :
+		   (dev->driver_info->flags & FLAG_FRAMING_RN) ? "RNDIS" :
+		   (dev->driver_info->flags & FLAG_FRAMING_AX) ? "ASIX" :
+		   "simple");
+
+	/* reset rx error state */
+	dev->pkt_cnt = 0;
+	dev->pkt_err = 0;
+	clear_bit(EVENT_RX_KILL, &dev->flags);
+
+	/* delay posting reads until we're fully open */
+	queue_work(usbnet_wq, &dev->bh_w);
+
+	if (info->manage_power) {
+		retval = info->manage_power(dev, 1);
+		if (retval < 0) {
+			retval = 0;
+			set_bit(EVENT_NO_RUNTIME_PM, &dev->flags);
+		} else {
+			usb_autopm_put_interface(dev->intf);
+		}
+	}
+	return retval;
+done:
+	usb_autopm_put_interface(dev->intf);
+done_nopm:
+	return retval;
+}
 
 /* drivers may override default ethtool_ops in their bind() routine */
 static const struct ethtool_ops usbnet_ethtool_ops = {
@@ -506,9 +726,12 @@ static void __handle_link_change(struct usbnet *dev)
 
 static void usbnet_set_rx_mode(struct net_device *net)
 {
-	struct usbnet		*dev = netdev_priv(net);
+	struct ntn_usbnet		*pdata = netdev_priv(net);
+	struct usbnet		*dev;
 
-	usbnet_defer_kevent(dev, EVENT_SET_RX_MODE);
+	dev = &(pdata->dev);
+
+	ntn_usbnet_defer_kevent(dev, EVENT_SET_RX_MODE);
 }
 
 static void __handle_set_rx_mode(struct usbnet *dev)
@@ -524,32 +747,102 @@ static void __handle_set_rx_mode(struct usbnet *dev)
  * NOTE:  with 2.5 we could do more of this using completion callbacks,
  * especially now that control transfers can be queued.
  */
-static void
-kevent (struct work_struct *work)
+static void kevent (struct work_struct *work)
 {
 	struct usbnet		*dev =
 		container_of(work, struct usbnet, kevent);
 	int			status;
+	struct ntn_usbnet		*pdata = NULL;
+	struct ntn_data *priv = NULL;
 
+	priv = (struct ntn_data *)dev->data[0];
+	if (priv == NULL) {
+		return;
+	}
+
+	if (dev) {
+		pdata = netdev_priv(dev->net);
+		return;
+	}
 	/* usb_clear_halt() needs a thread context */
 	if (test_bit (EVENT_TX_HALT, &dev->flags)) {
 		unlink_urbs (dev, &dev->txq);
 		status = usb_autopm_get_interface(dev->intf);
 		if (status < 0)
-			goto fail_pipe;
-		status = usb_clear_halt (dev->udev, dev->out);
+			goto fail_pipe_tx;
+		status = usb_clear_halt (dev->udev, priv->legacy_out);
 		usb_autopm_put_interface(dev->intf);
 		if (status < 0 &&
 		    status != -EPIPE &&
 		    status != -ESHUTDOWN) {
 			if (netif_msg_tx_err (dev))
-fail_pipe:
+fail_pipe_tx:
 				printk(KERN_ERR "can't clear tx halt, status %d\n",
 					   status);
 		} else {
 			clear_bit (EVENT_TX_HALT, &dev->flags);
 			if (status != -ESHUTDOWN)
-				netif_wake_queue (dev->net);
+				netif_wake_subqueue (dev->net, NTN_TX_LEG);
+		}
+	}
+	if (test_bit (EVENT_TX_AVBA_HALT, &dev->flags)) {
+		unlink_urbs (dev, &pdata->txq_avba);
+		status = usb_autopm_get_interface(dev->intf);
+		if (status < 0)
+			goto fail_pipe_tx_avb;
+		status = usb_clear_halt (dev->udev, priv->avb_a_out);
+		usb_autopm_put_interface(dev->intf);
+		if (status < 0 &&
+		    status != -EPIPE &&
+		    status != -ESHUTDOWN) {
+			if (netif_msg_tx_err (dev))
+fail_pipe_tx_avb:
+				netdev_err(dev->net, "can't clear tx halt, status %d\n",
+					   status);
+		} else {
+			clear_bit (EVENT_TX_AVBA_HALT, &dev->flags);
+			if (status != -ESHUTDOWN)
+				netif_wake_subqueue (dev->net, NTN_TX_AVBA);
+		}
+	}
+	if (test_bit (EVENT_TX_AVBB_HALT, &dev->flags)) {
+		unlink_urbs (dev, &pdata->txq_avbb);
+		status = usb_autopm_get_interface(dev->intf);
+		if (status < 0)
+			goto fail_pipe_tx_avbc;
+		status = usb_clear_halt (dev->udev, priv->avb_b_out);
+		usb_autopm_put_interface(dev->intf);
+		if (status < 0 &&
+		    status != -EPIPE &&
+		    status != -ESHUTDOWN) {
+			if (netif_msg_tx_err (dev))
+fail_pipe_tx_avbc:
+				netdev_err(dev->net, "can't clear tx halt, status %d\n",
+					   status);
+		} else {
+			clear_bit (EVENT_TX_AVBB_HALT, &dev->flags);
+			if (status != -ESHUTDOWN)
+				netif_wake_subqueue (dev->net, NTN_TX_AVBB);
+		}
+	}
+	if (test_bit (EVENT_TX_PTP_HALT, &dev->flags)) {
+		unlink_urbs (dev, &pdata->txq_ptp);
+		status = usb_autopm_get_interface(dev->intf);
+		if (status < 0)
+			goto fail_pipe_tx_ptp;
+		status = usb_clear_halt (dev->udev, priv->gptp_out);
+		usb_autopm_put_interface(dev->intf);
+		if (status < 0 &&
+		    status != -EPIPE &&
+		    status != -ESHUTDOWN) {
+			if (netif_msg_tx_err (dev))
+fail_pipe_tx_ptp:
+				netdev_err(dev->net, "can't clear tx halt, status %d\n",
+					   status);
+		} else {
+			clear_bit (EVENT_TX_PTP_HALT, &dev->flags);
+			if (status != -ESHUTDOWN)
+				netif_wake_subqueue (dev->net, NTN_TX_PTP);
 		}
 	}
 	if (test_bit (EVENT_RX_HALT, &dev->flags)) {
@@ -649,8 +942,436 @@ skip_reset:
 
 
 	if (dev->flags)
-		printk(KERN_DEBUG "kevent done, flags = 0x%lx\n",
-					dev->flags);
+		netdev_dbg(dev->net, "kevent done, flags = 0x%lx\n", dev->flags);
+}
+/*-------------------------------------------------------------------------*/
+
+static void tx_complete (struct urb *urb)
+{
+  struct sk_buff    *skb = (struct sk_buff *) urb->context;
+  struct skb_data   *entry = (struct skb_data *) skb->cb;
+  struct usbnet   *dev = entry->dev;
+	int idx = skb_get_queue_mapping(skb);
+	struct ntn_usbnet		*pdata = netdev_priv(dev->net);
+
+  if (urb->status == 0) {
+    dev->net->stats.tx_packets += entry->packets;
+    dev->net->stats.tx_bytes += entry->length;
+  } else {
+    dev->net->stats.tx_errors++;
+
+    switch (urb->status) {
+    case -EPIPE:
+			#if 1 // for MQS
+			if(idx == NTN_TX_AVBA)
+			{
+				ntn_usbnet_defer_kevent (dev, EVENT_TX_AVBA_HALT);
+			}
+			else if (idx == NTN_TX_AVBB)
+			{
+				ntn_usbnet_defer_kevent (dev, EVENT_TX_AVBB_HALT);
+			}
+			else if (idx == NTN_TX_PTP)
+			{
+				ntn_usbnet_defer_kevent (dev, EVENT_TX_PTP_HALT);
+			}
+			else
+			{
+				ntn_usbnet_defer_kevent (dev, EVENT_TX_HALT);
+			}
+			#else
+			ntn_usbnet_defer_kevent (dev, EVENT_TX_HALT);
+			#endif
+      break;
+
+    /* software-driven interface shutdown */
+    case -ECONNRESET:   /* async unlink */
+    case -ESHUTDOWN:    /* hardware gone */
+      break;
+
+		/* like rx, tx gets controller i/o faults during hub_wq
+		 * delays and so it uses the same throttling mechanism.
+		 */
+		case -EPROTO:
+		case -ETIME:
+		case -EILSEQ:
+			usb_mark_last_busy(dev->udev);
+			if (!timer_pending (&dev->delay)) {
+				mod_timer (&dev->delay,
+					jiffies + THROTTLE_JIFFIES);
+				netif_dbg(dev, link, dev->net,
+					  "tx throttle %d\n", urb->status);
+			}
+			#if 1 /* for MQS */
+			{
+				netif_stop_subqueue (dev->net, idx);
+			}
+			#else
+			netif_stop_queue (dev->net);
+			#endif
+			break;
+		default:
+			netif_dbg(dev, tx_err, dev->net,
+				  "tx err %d\n", entry->urb->status);
+			break;
+		}
+	}
+
+	usb_autopm_put_interface_async(dev->intf);
+	#if 1 /* for MQS */
+	if(idx == NTN_TX_AVBA)
+	{
+		(void) defer_bh(dev, skb, &pdata->txq_avba, tx_done);
+	}
+	else if (idx == NTN_TX_AVBB)
+	{
+		(void) defer_bh(dev, skb, &pdata->txq_avbb, tx_done);
+	}
+	else if (idx == NTN_TX_PTP)
+	{
+		(void) defer_bh(dev, skb, &pdata->txq_ptp, tx_done);
+	}
+	else
+	{
+		(void) defer_bh(dev, skb, &dev->txq, tx_done);
+	}
+	#else
+	(void) defer_bh(dev, skb, &dev->txq, tx_done);
+	#endif
+}
+
+/*-------------------------------------------------------------------------*/
+
+void ntn_usbnet_tx_timeout (struct net_device *net)
+{
+	struct ntn_usbnet		*pdata = netdev_priv(net);
+	struct usbnet		*dev;
+	dev = &(pdata->dev);
+
+	/* IF the upper layer can pass the timeout queue information,
+	 * then we only need unlink that one queue */
+	unlink_urbs (dev, &dev->txq);
+	unlink_urbs (dev, &pdata->txq_avba);
+	unlink_urbs (dev, &pdata->txq_avbb);
+	unlink_urbs (dev, &pdata->txq_ptp);
+	queue_work(usbnet_wq, &dev->bh_w);
+	/* this needs to be handled individually because the generic layer
+	 * doesn't know what is sufficient and could not restore private
+	 * information if a remedy of an unconditional reset were used.
+	 */
+	if (dev->driver_info->recover)
+		(dev->driver_info->recover)(dev);
+}
+
+/*-------------------------------------------------------------------------*/
+
+static int build_dma_sg(const struct sk_buff *skb, struct urb *urb)
+{
+  unsigned num_sgs, total_len = 0;
+  int i, s = 0;
+
+  num_sgs = skb_shinfo(skb)->nr_frags + 1;
+  if (num_sgs == 1)
+    return 0;
+
+  /* reserve one for zero packet */
+  urb->sg = kmalloc((num_sgs + 1) * sizeof(struct scatterlist),
+        GFP_ATOMIC);
+  if (!urb->sg)
+    return -ENOMEM;
+
+  urb->num_sgs = num_sgs;
+  sg_init_table(urb->sg, urb->num_sgs + 1);
+
+  sg_set_buf(&urb->sg[s++], skb->data, skb_headlen(skb));
+  total_len += skb_headlen(skb);
+
+  for (i = 0; i < skb_shinfo(skb)->nr_frags; i++) {
+    struct skb_frag_struct *f = &skb_shinfo(skb)->frags[i];
+
+    total_len += skb_frag_size(f);
+    sg_set_page(&urb->sg[i + s], f->page.p, f->size,
+        f->page_offset);
+  }
+  urb->transfer_buffer_length = total_len;
+
+  return 1;
+}
+
+netdev_tx_t ntn_usbnet_start_xmit (struct sk_buff *skb,
+             struct net_device *net)
+{
+  struct ntn_usbnet *pdata = netdev_priv(net);
+  struct usbnet *dev;
+  int length;
+  struct urb *urb = NULL;
+  struct skb_data   *entry;
+  struct driver_info  *info;
+  unsigned long   flags;
+  int retval;
+  int outIdx = 0, outPipe;
+  struct ntn_data *priv = NULL;
+
+  dev = &(pdata->dev);
+  info = dev->driver_info;
+  priv = (struct ntn_data *)dev->data[0];
+
+  if (skb)
+    skb_tx_timestamp(skb);
+
+  // some devices want funky USB-level framing, for
+  // win32 driver (usually) and/or hardware quirks
+  if (info->tx_fixup) {
+    skb = info->tx_fixup (dev, skb, GFP_ATOMIC);
+    if (!skb) {
+      /* packet collected; minidriver waiting for more */
+      if (info->flags & FLAG_MULTI_PACKET)
+        goto not_drop;
+      netif_dbg(dev, tx_err, dev->net, "can't tx_fixup skb\n");
+      goto drop;
+    }
+  }
+
+  if (!(urb = usb_alloc_urb (0, GFP_ATOMIC))) {
+    netif_dbg(dev, tx_err, dev->net, "no urb\n");
+    goto drop;
+  }
+
+  entry = (struct skb_data *) skb->cb;
+  entry->urb = urb;
+  entry->dev = dev;
+
+	outIdx = skb_get_queue_mapping(skb);
+	if(outIdx == NTN_TX_AVBA){
+		outPipe = priv->avb_a_out;
+	}
+	else if (outIdx == NTN_TX_AVBB){
+		outPipe = priv->avb_b_out;
+        }
+	else if (outIdx == NTN_TX_PTP){
+		outPipe = priv->gptp_out;
+	}
+	else{
+		outPipe = priv->legacy_out;
+	}
+
+  usb_fill_bulk_urb (urb, dev->udev, outPipe,
+      skb->data, skb->len, tx_complete, skb);
+  if (dev->can_dma_sg) {
+    if (build_dma_sg(skb, urb) < 0)
+      goto drop;
+  }
+  length = urb->transfer_buffer_length;
+
+  /* don't assume the hardware handles USB_ZERO_PACKET
+   * NOTE:  strictly conforming cdc-ether devices should expect
+   * the ZLP here, but ignore the one-byte packet.
+   * NOTE2: CDC NCM specification is different from CDC ECM when
+   * handling ZLP/short packets, so cdc_ncm driver will make short
+   * packet itself if needed.
+   */
+  if (length % dev->maxpacket == 0) {
+    if (!(info->flags & FLAG_SEND_ZLP)) {
+      if (!(info->flags & FLAG_MULTI_PACKET)) {
+        length++;
+        if (skb_tailroom(skb) && !urb->num_sgs) {
+          skb->data[skb->len] = 0;
+          __skb_put(skb, 1);
+        } else if (urb->num_sgs)
+          sg_set_buf(&urb->sg[urb->num_sgs++],
+              dev->padding_pkt, 1);
+      }
+    } else
+      urb->transfer_flags |= URB_ZERO_PACKET;
+  }
+  urb->transfer_buffer_length = length;
+
+	if (info->flags & FLAG_MULTI_PACKET) {
+		/* Driver has set number of packets and a length delta.
+		 * Calculate the complete length and ensure that it's
+		 * positive.
+		 */
+		entry->length += length;
+		if (WARN_ON_ONCE(entry->length <= 0))
+			entry->length = length;
+	} else {
+		usbnet_set_skb_tx_stats(skb, 1, length);
+	}
+
+	if(outIdx == NTN_TX_AVBA)
+	{
+		spin_lock_irqsave(&pdata->txq_avba.lock, flags);
+	}
+	else if (outIdx == NTN_TX_AVBB)
+	{
+		spin_lock_irqsave(&pdata->txq_avbb.lock, flags);
+	}
+	else if (outIdx == NTN_TX_PTP)
+	{
+		spin_lock_irqsave(&pdata->txq_ptp.lock, flags);
+	}
+	else
+	{
+		spin_lock_irqsave(&dev->txq.lock, flags);
+	}
+	retval = usb_autopm_get_interface_async(dev->intf);
+	if (retval < 0) {
+		if(outIdx == NTN_TX_AVBA)
+		{
+			spin_unlock_irqrestore(&pdata->txq_avba.lock, flags);
+		}
+		else if (outIdx == NTN_TX_AVBB)
+		{
+			spin_unlock_irqrestore(&pdata->txq_avbb.lock, flags);
+		}
+		else if (outIdx == NTN_TX_PTP)
+		{
+			spin_unlock_irqrestore(&pdata->txq_ptp.lock, flags);
+		}
+		else
+		{
+			spin_unlock_irqrestore(&dev->txq.lock, flags);
+		}
+		goto drop;
+	}
+
+#ifdef CONFIG_PM
+  /* if this triggers the device is still a sleep */
+  if (test_bit(EVENT_DEV_ASLEEP, &dev->flags)) {
+    /* transmission will be done in resume */
+    usb_anchor_urb(urb, &dev->deferred);
+    /* no use to process more packets */
+    netif_stop_subqueue(net, outIdx);
+    usb_put_urb(urb);
+		if(outIdx == NTN_TX_AVBA)
+		{
+			spin_unlock_irqrestore(&pdata->txq_avba.lock, flags);
+		}
+		else if (outIdx == NTN_TX_AVBB)
+		{
+			spin_unlock_irqrestore(&pdata->txq_avbb.lock, flags);
+		}
+		else if (outIdx == NTN_TX_PTP)
+		{
+			spin_unlock_irqrestore(&pdata->txq_ptp.lock, flags);
+		}
+		else
+		{
+			spin_unlock_irqrestore(&dev->txq.lock, flags);
+		}
+    netdev_dbg(dev->net, "Delaying transmission for resumption\n");
+    goto deferred;
+  }
+#endif
+
+  switch ((retval = usb_submit_urb (urb, GFP_ATOMIC))) {
+  case -EPIPE:
+	#if 1 /* for MQS */
+    netif_stop_subqueue (net, outIdx);
+		if(outIdx == NTN_TX_AVBA)
+		{
+			ntn_usbnet_defer_kevent (dev, EVENT_TX_AVBA_HALT);
+		}
+		else if (outIdx == NTN_TX_AVBB)
+		{
+			ntn_usbnet_defer_kevent (dev, EVENT_TX_AVBB_HALT);
+		}
+		else if (outIdx == NTN_TX_PTP)
+		{
+			ntn_usbnet_defer_kevent (dev, EVENT_TX_PTP_HALT);
+		}
+		else
+		{
+			ntn_usbnet_defer_kevent (dev, EVENT_TX_HALT);
+		}
+	#else
+    netif_stop_queue (net);
+    ntn_usbnet_defer_kevent (dev, EVENT_TX_HALT);
+	#endif
+    usb_autopm_put_interface_async(dev->intf);
+    break;
+  default:
+    usb_autopm_put_interface_async(dev->intf);
+    netif_dbg(dev, tx_err, dev->net,
+        "tx: submit urb err %d\n", retval);
+    break;
+  case 0:
+    net->trans_start = jiffies;
+	#if 1 /* for MQS */
+		if(outIdx == NTN_TX_AVBA)
+		{
+			__usbnet_queue_skb(&pdata->txq_avba, skb, tx_start);
+			if (pdata->txq_avba.qlen >= (TX_QLEN (dev)/4 ))
+			{
+				netif_stop_subqueue (net, NTN_TX_AVBA);
+			}
+		}
+		else if (outIdx == NTN_TX_AVBB)
+		{
+			__usbnet_queue_skb(&pdata->txq_avbb, skb, tx_start);
+			if (pdata->txq_avbb.qlen >= TX_QLEN (dev))
+			{
+				netif_stop_subqueue (net, NTN_TX_AVBB);
+			}
+		}
+		else if (outIdx == NTN_TX_PTP)
+		{
+			__usbnet_queue_skb(&pdata->txq_ptp, skb, tx_start);
+			if (pdata->txq_ptp.qlen >= TX_QLEN (dev))
+			{
+				netif_stop_subqueue (net, NTN_TX_PTP);
+			}
+		}
+		else
+		{
+			__usbnet_queue_skb(&dev->txq, skb, tx_start);
+			if (dev->txq.qlen >= TX_QLEN (dev))
+			{
+				netif_stop_subqueue (net, NTN_TX_LEG);
+			}
+		}
+	#else
+	__usbnet_queue_skb(&dev->txq, skb, tx_start);
+	if (dev->txq.qlen >= TX_QLEN (dev))
+	netif_stop_queue (net);
+	#endif
+	}
+
+	if(outIdx == NTN_TX_AVBA)
+	{
+		spin_unlock_irqrestore(&pdata->txq_avba.lock, flags);
+	}
+	else if (outIdx == NTN_TX_AVBB)
+	{
+		spin_unlock_irqrestore(&pdata->txq_avbb.lock, flags);
+	}
+	else if (outIdx == NTN_TX_PTP)
+	{
+		spin_unlock_irqrestore(&pdata->txq_ptp.lock, flags);
+	}
+	else
+	{
+		spin_unlock_irqrestore(&dev->txq.lock, flags);
+	}
+
+  if (retval) {
+    netif_dbg(dev, tx_err, dev->net, "drop, code %d\n", retval);
+drop:
+    dev->net->stats.tx_dropped++;
+not_drop:
+    if (skb)
+      dev_kfree_skb_any (skb);
+    if (urb) {
+      kfree(urb->sg);
+      usb_free_urb(urb);
+    }
+  } else
+    netif_dbg(dev, tx_queued, dev->net,
+        "> tx, len %d, type 0x%x\n", length, skb->protocol);
+#ifdef CONFIG_PM
+deferred:
+#endif
+  return NETDEV_TX_OK;
 }
 
 
@@ -730,7 +1451,8 @@ err:
 
 static void usbnet_bh (unsigned long param)
 {
-	struct usbnet		*dev = (struct usbnet *) param;
+	struct ntn_usbnet	*pdata = (struct ntn_usbnet *) param;
+	struct usbnet		  *dev = &(pdata->dev);
 	struct sk_buff		*skb;
 	struct skb_data		*entry;
 
@@ -748,7 +1470,7 @@ static void usbnet_bh (unsigned long param)
 			dev_kfree_skb (skb);
 			continue;
 		default:
-			printk(KERN_DEBUG "bogus skb state %d\n", entry->state);
+			netdev_dbg(dev->net, "bogus skb state %d\n", entry->state);
 		}
 	}
 
@@ -759,10 +1481,14 @@ static void usbnet_bh (unsigned long param)
 	 * only then can we forgo submitting anew
 	 */
 	if (waitqueue_active(&dev->wait)) {
-		if (dev->txq.qlen + dev->rxq.qlen + dev->done.qlen == 0)
+		//if (dev->txq.qlen + dev->rxq.qlen + dev->done.qlen == 0)
+		if (pdata->txq_ptp.qlen + pdata->txq_avba.qlen + pdata->txq_avbb.qlen +
+		      dev->txq.qlen + dev->rxq.qlen + dev->done.qlen == 0)
+		{
 			wake_up_all(&dev->wait);
+		}
 
-	/* or are we maybe short a few urbs? */
+	// or are we maybe short a few urbs?
 	} else if (netif_running (dev->net) &&
 		   netif_device_present (dev->net) &&
 		   netif_carrier_ok(dev->net) &&
@@ -781,9 +1507,18 @@ static void usbnet_bh (unsigned long param)
 				queue_work(usbnet_wq, &dev->bh_w);
 		}
 		if (dev->txq.qlen < TX_QLEN (dev))
-			netif_wake_queue (dev->net);
+			netif_wake_subqueue (dev->net, NTN_TX_LEG);
+		if (pdata->txq_avba.qlen < TX_QLEN (dev))
+			netif_wake_subqueue (dev->net, NTN_TX_AVBA);
+		if (pdata->txq_avbb.qlen < TX_QLEN (dev))
+			netif_wake_subqueue (dev->net, NTN_TX_AVBB);
+		if (pdata->txq_ptp.qlen < TX_QLEN (dev))
+		{
+			netif_wake_subqueue (dev->net, NTN_TX_PTP);
+		}
 	}
 }
+
 
 static void usbnet_bh_w(struct work_struct *work)
 {
@@ -801,10 +1536,10 @@ static void usbnet_bh_w(struct work_struct *work)
  *-------------------------------------------------------------------------*/
 
 static const struct net_device_ops usbnet_netdev_ops = {
-	.ndo_open		= usbnet_open,
-	.ndo_stop		= usbnet_stop,
-	.ndo_start_xmit		= usbnet_start_xmit,
-	.ndo_tx_timeout		= usbnet_tx_timeout,
+	.ndo_open		= ntn_usbnet_open,
+	.ndo_stop		= ntn_usbnet_stop,
+	.ndo_start_xmit		= ntn_usbnet_start_xmit,
+	.ndo_tx_timeout		= ntn_usbnet_tx_timeout,
 	.ndo_set_rx_mode	= usbnet_set_rx_mode,
 	.ndo_change_mtu		= usbnet_change_mtu,
 	.ndo_set_mac_address	= eth_mac_addr,
@@ -889,10 +1624,10 @@ static struct device_type wlan_type = {
 static struct device_type wwan_type = {
 	.name	= "wwan",
 };
-int
-ntn_usbnet_probe (struct usb_interface *udev, const struct usb_device_id *prod)
+int ntn_usbnet_probe (struct usb_interface *udev, const struct usb_device_id *prod)
 {
 	struct usbnet			*dev;
+	struct ntn_usbnet	  *pdata;
 	struct net_device		*net;
 	struct usb_host_interface	*interface;
 	struct driver_info		*info;
@@ -925,19 +1660,22 @@ ntn_usbnet_probe (struct usb_interface *udev, const struct usb_device_id *prod)
 	usbnet_wq  = create_singlethread_workqueue("usbnet");
 	if (!usbnet_wq) {
 		pr_err("%s: Unable to create workqueue:usbnet\n", __func__);
-		goto exit;
+		goto out;
 	}
 	pr_err("%s: able to create workqueue:usbnet\n", __func__);
 
-	/* set up our own records */
-	net = alloc_etherdev(sizeof(*dev));
+	// set up our own records
+	net = alloc_etherdev_mq(sizeof(struct ntn_usbnet), 5);
+	// net = alloc_etherdev(sizeof(*dev));
 	if (!net)
-		goto free_workqueue;
+		goto out;
+
 
 	/* netdev_printk() needs this so do it as early as possible */
 	SET_NETDEV_DEV(net, &udev->dev);
 
-	dev = netdev_priv(net);
+	pdata = netdev_priv(net);
+	dev = &(pdata->dev);
 	dev->udev = xdev;
 	dev->intf = udev;
 	dev->driver_info = info;
@@ -947,13 +1685,16 @@ ntn_usbnet_probe (struct usb_interface *udev, const struct usb_device_id *prod)
 	init_waitqueue_head(&dev->wait);
 	skb_queue_head_init (&dev->rxq);
 	skb_queue_head_init (&dev->txq);
+	skb_queue_head_init (&pdata->txq_ptp);
+	skb_queue_head_init (&pdata->txq_avba);
+	skb_queue_head_init (&pdata->txq_avbb);
 	skb_queue_head_init (&dev->done);
 	skb_queue_head_init(&dev->rxq_pause);
 	INIT_WORK(&dev->bh_w, usbnet_bh_w);
 	INIT_WORK (&dev->kevent, kevent);
 	init_usb_anchor(&dev->deferred);
 	dev->delay.function = usbnet_bh;
-	dev->delay.data = (unsigned long) dev;
+	dev->delay.data = (unsigned long) pdata;
 	init_timer (&dev->delay);
 	mutex_init (&dev->phy_mutex);
 	mutex_init(&dev->interrupt_mutex);
@@ -984,7 +1725,7 @@ ntn_usbnet_probe (struct usb_interface *udev, const struct usb_device_id *prod)
 	if (info->bind) {
 		status = info->bind (dev, udev);
 		if (status < 0)
-			goto free_netdevice;
+			goto out1;
 
 		/* heuristic:  "usb%d" for links we know are two-host,
 		 * else "eth%d" when there's reasonable doubt.  userspace
@@ -1008,8 +1749,11 @@ ntn_usbnet_probe (struct usb_interface *udev, const struct usb_device_id *prod)
 		/* maybe the remote can't receive an Ethernet MTU */
 		if (net->mtu > (dev->hard_mtu - net->hard_header_len))
 			net->mtu = dev->hard_mtu - net->hard_header_len;
-	} else if (!info->in || !info->out)
+	}
+	else if (!info->in || !info->out)
+	{
 		status = usbnet_get_endpoints (dev, udev);
+	}
 	else {
 		dev->in = usb_rcvbulkpipe (xdev, info->in);
 		dev->out = usb_sndbulkpipe (xdev, info->out);
@@ -1024,7 +1768,7 @@ ntn_usbnet_probe (struct usb_interface *udev, const struct usb_device_id *prod)
 	if (status >= 0 && dev->status)
 		status = init_status (dev, udev);
 	if (status < 0)
-		goto unbind;
+		goto out3;
 
 	if (!dev->rx_urb_size)
 		dev->rx_urb_size = dev->hard_mtu;
@@ -1039,25 +1783,21 @@ ntn_usbnet_probe (struct usb_interface *udev, const struct usb_device_id *prod)
 	if ((dev->driver_info->flags & FLAG_WWAN) != 0)
 		SET_NETDEV_DEVTYPE(net, &wwan_type);
 
-	printk(KERN_DEBUG "urb size=%d\n", (int)dev->rx_urb_size);
-	printk(KERN_DEBUG "net name size=%d\n", sizeof(net->name));
 	/* initialize max rx_qlen and tx_qlen */
 	usbnet_update_max_qlen(dev);
-	/*  dev->rx_qlen = 10; */
-	printk(KERN_DEBUG "len=%d, %d\n", dev->tx_qlen, dev->rx_qlen);
 
 	if (dev->can_dma_sg && !(info->flags & FLAG_SEND_ZLP) &&
 		!(info->flags & FLAG_MULTI_PACKET)) {
 		dev->padding_pkt = kzalloc(1, GFP_ATOMIC);
 		if (!dev->padding_pkt) {
 			status = -ENOMEM;
-			goto free_urb;
+			goto out4;
 		}
 	}
 
 	status = register_netdev (net);
 	if (status)
-		goto free_padding_pkt;
+		goto out5;
 	netif_info(dev, probe, dev->net,
 		   "register '%s' at usb-%s-%s, %s, %pKM\n",
 		   udev->dev.driver->name,
@@ -1077,58 +1817,25 @@ ntn_usbnet_probe (struct usb_interface *udev, const struct usb_device_id *prod)
 		printk(KERN_DEBUG "debugfs entry for ntn suspend failed");
 	}
 	return 0;
-free_padding_pkt:
+
+out5:
 	kfree(dev->padding_pkt);
-free_urb:
+out4:
 	usb_free_urb(dev->interrupt);
-unbind:
+out3:
 	if (info->unbind)
 		info->unbind (dev, udev);
-free_netdevice:
+out1:
 	free_netdev(net);
-free_workqueue:
+out:
 	destroy_workqueue(usbnet_wq);
 exit:
 	return status;
 }
 
 
-/* precondition: never called in_interrupt */
 
-void
-ntn_usbnet_disconnect (struct usb_interface *intf)
-{
-	struct usbnet		*dev;
-	struct usb_device	*xdev;
-	struct net_device	*net;
-	int retval = 0;
 
-	dev = usb_get_intfdata(intf);
-	usb_set_intfdata(intf, NULL);
-	if (!dev)
-		return;
 
-	xdev = interface_to_usbdev (intf);
 
-	netif_info(dev, probe, dev->net, "unregister '%s' usb-%s-%s, %s\n",
-		   intf->dev.driver->name,
-		   xdev->bus->bus_name, xdev->devpath,
-		   dev->driver_info->description);
 
-	net = dev->net;
-	unregister_netdev (net);
-
-	cancel_work_sync(&dev->kevent);
-	usb_scuttle_anchored_urbs(&dev->deferred);
-
-	if (dev->driver_info->unbind)
-		dev->driver_info->unbind (dev, intf);
-
-	usb_kill_urb(dev->interrupt);
-	usb_free_urb(dev->interrupt);
-
-	kfree(dev->padding_pkt);
-
-	free_netdev(net);
-	destroy_workqueue(usbnet_wq);
-}
