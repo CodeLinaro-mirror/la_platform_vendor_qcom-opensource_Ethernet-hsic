@@ -542,9 +542,15 @@ int ntn_usbnet_stop (struct net_device *net)
 	struct usbnet		*dev;
 	struct driver_info	*info;
 	int			retval, pm;
+	u16 data=0,value=0;
+	struct ntn_data *priv = NULL;
+	unsigned long retryCount = 100;
+	unsigned long vy_count=0;
+
 
 	dev = &(pdata->dev);
 	info = dev->driver_info;
+	priv = (struct ntn_data *)dev->data[0];
 
 	clear_bit(EVENT_DEV_OPEN, &dev->flags);
 	netif_stop_queue (net);
@@ -581,7 +587,36 @@ int ntn_usbnet_stop (struct net_device *net)
 	 */
 	dev->flags = 0;
 	del_timer_sync (&dev->delay);
-	destroy_workqueue(usbnet_wq);
+	cancel_work_sync(&dev->bh_w);
+	netif_carrier_off(dev->net);
+
+	/*set the PHY LINK DOWN*/
+
+	if(0 != synopGMAC_read_phy_reg(dev, priv->phy_id, PHY_CONTROL_REG, &data)){
+		printk("%s: Error while reading Phy control status register \n",__func__);
+	}
+	value = data | BMCR_PDOWN;
+	synopGMAC_write_phy_reg(dev,priv->phy_id,  PHY_CONTROL_REG,value);
+	value &= ~ BMCR_PDOWN;
+	synopGMAC_write_phy_reg(dev,priv->phy_id,  PHY_CONTROL_REG,value);
+
+	/*wait min:1ms before accessing the PHY registers*/
+	while(1){
+
+		synopGMAC_read_phy_reg(dev, priv->phy_id, PHY_CTRL_STATUS_REG, &data);
+		if((data & Mii_phy_status_link_up) == LINKDOWN){
+			break;
+		}
+		if (vy_count > retryCount) {
+			printk("%s:ERROR:PHY LINK Not Down\n",__func__);
+		}
+		else{
+			vy_count++;
+			usleep_range(10, 11);
+		}
+
+	}
+
 	if (!pm)
 		usb_autopm_put_interface(dev->intf);
 
@@ -605,7 +640,6 @@ int ntn_usbnet_open (struct net_device *net)
 	struct usbnet		*dev;
 	int			retval;
 	struct driver_info	*info;
-
 	dev = &(pdata->dev);
 	info = dev->driver_info;
 
@@ -666,6 +700,7 @@ int ntn_usbnet_open (struct net_device *net)
 	dev->pkt_cnt = 0;
 	dev->pkt_err = 0;
 	clear_bit(EVENT_RX_KILL, &dev->flags);
+	netif_carrier_on(dev->net);
 
 	/* delay posting reads until we're fully open */
 	queue_work(usbnet_wq, &dev->bh_w);

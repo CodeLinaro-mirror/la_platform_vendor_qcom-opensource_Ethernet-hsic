@@ -204,12 +204,6 @@ s32 synopGMAC_write_phy_reg(struct usbnet *dev, u32 PhyBase, u32 RegOffset, u16 
 
 	DBGPR("In synopGMAC_write_phy_reg\n");
 
-	if((RegOffset== 0) && (data & 0x8800))
-	{
-		printk(KERN_ALERT"PHY reset and power down not supported = %x\n", (u32)data);
-		data &= 0x77FF;
-	}
-
   /* wait for any previous MII read/write operation to complete */
 
   /*Poll Until Poll Condition */

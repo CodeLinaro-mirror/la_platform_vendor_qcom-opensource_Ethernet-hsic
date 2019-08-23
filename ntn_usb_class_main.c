@@ -1941,6 +1941,26 @@ static int neutrino_set_settings(struct net_device *net, struct ethtool_cmd *cmd
 	return mii_ethtool_sset(&dev->mii, cmd);
 }
 
+static int neutrino_reset_negotiation (struct net_device *net)
+{
+	u16 data=0,value=0;
+	s32 status=0;
+	struct ntn_data *priv = NULL;
+	struct usbnet *dev = netdev_priv(net);
+	priv = (struct ntn_data *)dev->data[0];
+	DBGPR("-->neutrino_reset_negotiation\n");
+
+	if(0 != synopGMAC_read_phy_reg(dev, priv->phy_id, PHY_CONTROL_REG, &data)){
+		printk("%s: Error while reading Phy control status register \n",__func__);
+	}
+	value=data|BMCR_ANRESTART;
+
+	synopGMAC_write_phy_reg(dev,priv->phy_id,  PHY_CONTROL_REG,value);
+	return 0;
+
+}
+
+
 /**********************************************************/
 #if (IOCTL_DEFINE == 1)
 static void ntn_write_bulk_callback(struct urb *urb)
@@ -2227,6 +2247,7 @@ static struct ethtool_ops neutrino_ethtool_ops = {
 	.set_msglevel		= usbnet_set_msglevel,
 	.get_settings		= neutrino_get_settings,
 	.set_settings		= neutrino_set_settings,
+	.nway_reset 		= neutrino_reset_negotiation,
 	.get_ts_info 		= DWC_ETH_QOS_get_ts_info,
 	.get_ethtool_stats  	= DWC_ETH_QOS_get_ethtool_stats,
 	.get_strings 		= DWC_ETH_QOS_get_strings,
