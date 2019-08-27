@@ -1116,6 +1116,9 @@ netdev_tx_t ntn_usbnet_start_xmit (struct sk_buff *skb,
   info = dev->driver_info;
   priv = (struct ntn_data *)dev->data[0];
 
+  if(!netif_carrier_ok(net))
+    return;
+
   if (skb)
     skb_tx_timestamp(skb);
 
@@ -1557,6 +1560,9 @@ static ssize_t ntn_usb_auto_suspend(struct file *file,
 	unsigned long ret;
 	struct net_device	*net = file->private_data;
 	struct usbnet		*dev = netdev_priv(net);
+	struct ntn_data *priv = NULL;
+	priv = (struct ntn_data *)dev->data[0];
+
 	if (sizeof(in_buf) < 2)
 		return -EFAULT;
 
@@ -1569,6 +1575,8 @@ static ssize_t ntn_usb_auto_suspend(struct file *file,
 		return -EFAULT;
 
 	if (option == 1 ) {
+		priv->drv_suspend_state = 1;
+		netif_carrier_off(net);
 		synopGMAC_tx_disable(dev);
 		synopGMAC_rx_disable(dev);
 		usb_autopm_put_interface(dev->intf);
@@ -1578,6 +1586,8 @@ static ssize_t ntn_usb_auto_suspend(struct file *file,
 		usb_autopm_get_interface(dev->intf);
 		synopGMAC_rx_enable(dev);
 		synopGMAC_tx_enable(dev);
+		netif_carrier_on(net);
+		priv->drv_suspend_state = 0 ;
 		printk( "ntn_suspend disabled\n");
 	}
 

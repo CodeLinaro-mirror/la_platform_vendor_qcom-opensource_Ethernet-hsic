@@ -388,6 +388,7 @@ struct ntn_data {
     u32 Speed;             /* Speed of the Phy */
     u32 LoopBackMode;
     u8  cfg;               /* USB configuration number */
+    bool drv_suspend_state;
     unsigned legacy_in;
     unsigned legacy_out;
     unsigned avb_in;
