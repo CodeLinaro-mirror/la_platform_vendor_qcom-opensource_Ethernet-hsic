@@ -634,6 +634,7 @@ int ntn_ptp_rx_hwtstamp(struct usbnet *dev,
 			skb_put(skb, len);
 			memcpy(skb->data, prev_skb_rx->data, prev_skb_rx->len);
 			dev_kfree_skb_any(prev_skb_rx);
+			prev_skb_rx = NULL;
 		}
 	}
 
