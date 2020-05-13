@@ -56,7 +56,7 @@
 int config_sub_second_increment(unsigned long ptp_clock)
 {
   unsigned long val;
-  unsigned long varMAC_TCR;
+  unsigned long varMAC_TCR = 0;
 
   MAC_TCR_RgRd(varMAC_TCR);
 
@@ -143,7 +143,7 @@ static int adjust_systime(unsigned int sec,
 {
   unsigned long retryCount = 100000;
   unsigned long vy_count;
-  volatile unsigned long varMAC_TCR;
+  volatile unsigned long varMAC_TCR = 0;
   u64 data = 0;
 
 	DBGPR("%s\n", __func__);
@@ -229,7 +229,7 @@ int config_addend(unsigned int data)
 {
   unsigned long retryCount = 100000;
   unsigned long vy_count;
-  volatile unsigned long varMAC_TCR;
+  volatile unsigned long varMAC_TCR = 0;
 
 	DBGPR("%s\n", __func__);
   /* wait for previous(if any) added update to complete. */

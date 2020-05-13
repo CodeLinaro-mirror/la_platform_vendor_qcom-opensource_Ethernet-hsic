@@ -412,7 +412,7 @@ void synopGMAC_set_speed(struct usbnet *dev, u32 speed)
  */
 s32 synopGMAC_check_phy_init (struct usbnet *dev, int loopback) 
 {	
-	u16 data;
+	u16 data = 0;
 	s32 status = -ESYNOPGMACNOERR;		
 	s32 loop_count;
 	struct ntn_data *priv = (struct ntn_data *)dev->data[0];

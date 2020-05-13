@@ -950,7 +950,7 @@ static int write_phy_regs(int phy_id, int phy_reg, int phy_reg_data)
 
         unsigned long retryCount = 1000;
         unsigned long vy_count;
-        volatile unsigned long varMAC_GMIIAR;
+        volatile unsigned long varMAC_GMIIAR = 0;
 
 
         /* wait for any previous MII read/write operation to complete */
@@ -1021,8 +1021,8 @@ static int read_phy_regs(int phy_id, int phy_reg, int *phy_reg_data)
 {
         unsigned long retryCount = 1000;
         unsigned long vy_count;
-        volatile unsigned long varMAC_GMIIAR;
-        unsigned long varMAC_GMIIDR;
+        volatile unsigned long varMAC_GMIIAR = 0;
+        unsigned long varMAC_GMIIDR = 0;
 
         /* wait for any previous MII read/write operation to complete */
 
@@ -1243,7 +1243,7 @@ static int DWC_ETH_QOS_confing_l2_da_filter(struct net_device *net,	struct ifr_d
  */
 static int ntn_wrap_ts_ignore_config(int ena_dis)
 {
-    int rd_val;
+    int rd_val = 0;
 
     ETH_AVB_WRAPPER_TS_CTRL_UdfWr(ena_dis);
     ETH_AVB_WRAPPER_TS_CTRL_UdfRd(rd_val);
@@ -1317,7 +1317,7 @@ static int NTN_TDM_Config(struct ifr_data_struct *req)
 	struct NTN_TDM_Config *ntn_tdm_cfg, ntn_tdm_cnfg_data;
 	u32 reg_val;
 	unsigned char* ptr;
-	unsigned int int_mask_val;
+	unsigned int int_mask_val = 0;
 	int i;
 
 	if(copy_from_user(&ntn_tdm_cnfg_data, req->ptr, sizeof(struct NTN_TDM_Config)))
@@ -2133,20 +2133,23 @@ static int DWC_ETH_QOS_prepare_mc_list(struct net_device *net)
 		memset(mc_filter, 0, sizeof(mc_filter));
 
 		netdev_for_each_mc_addr(ha, net) {
-			DBGPR("mc addr[%d] = %x:%x:%x:%x:%x:%x\n",i++,
-					ha->addr[0], ha->addr[1], ha->addr[2],
-					ha->addr[3], ha->addr[4], ha->addr[5]);
-			/* The upper 6 bits of the calculated CRC are used to
-			 * index the content of the Hash Table Reg 0 and 1.
-			 * */
-			crc32_val =
-				(bitrev32(~crc32_le(~0, ha->addr, 6)) >> 26);
-			/* The most significant bit determines the register
-			 * to use (Hash Table Reg X, X = 0 and 1) while the
-			 * other 5(0x1F) bits determines the bit within the
-			 * selected register
-			 * */
-			mc_filter[crc32_val >> 5] |= (1 << (crc32_val & 0x1F));
+			if(ha != NULL){
+
+				DBGPR("mc addr[%d] = %x:%x:%x:%x:%x:%x\n",i++,
+						ha->addr[0], ha->addr[1], ha->addr[2],
+						ha->addr[3], ha->addr[4], ha->addr[5]);
+				/* The upper 6 bits of the calculated CRC are used to
+				* index the content of the Hash Table Reg 0 and 1.
+				* */
+				crc32_val =
+					(bitrev32(~crc32_le(~0, ha->addr, 6)) >> 26);
+				/* The most significant bit determines the register
+				* to use (Hash Table Reg X, X = 0 and 1) while the
+				* other 5(0x1F) bits determines the bit within the
+				* selected register
+				* */
+				mc_filter[crc32_val >> 5] |= (1 << (crc32_val & 0x1F));
+			}
 		}
 		for (i = 0; i < DWC_ETH_QOS_HTR_CNT; i++)
 			update_hash_table_reg(i, mc_filter[i]);
@@ -2156,12 +2159,16 @@ static int DWC_ETH_QOS_prepare_mc_list(struct net_device *net)
 				netdev_mc_count(net), NTN_MAX_ADDR_REG_CNT);
 
 		netdev_for_each_mc_addr(ha, net) {
-			DBGPR("mc addr[%d] = %x:%x:%x:%x:%x:%x\n", i,
-					ha->addr[0], ha->addr[1], ha->addr[2],
-					ha->addr[3], ha->addr[4], ha->addr[5]);
-			if (i < 30) /* MAC Address 0,1,2 are reserved so we have to update from 3 to 31 address i.e 29 address we can configure*/
-				update_mac_addr3_31_low_high_reg(i, ha->addr);
+			if(ha != NULL){
+
+				DBGPR("mc addr[%d] = %x:%x:%x:%x:%x:%x\n", i,
+						ha->addr[0], ha->addr[1], ha->addr[2],
+						ha->addr[3], ha->addr[4], ha->addr[5]);
+				if (i < 30) /* MAC Address 0,1,2 are reserved so we have to update from 3 to 31 address i.e 29 address we can configure*/
+					update_mac_addr3_31_low_high_reg(i, ha->addr);
+
 			i++;
+			}
 		}
 	}
 
@@ -2199,12 +2206,15 @@ static int DWC_ETH_QOS_prepare_uc_list(struct net_device *net)
 		memset(uc_filter, 0, sizeof(uc_filter));
 
 		netdev_for_each_uc_addr(ha, net) {
-			DBGPR("uc addr[%d] = %#x:%#x:%#x:%#x:%#x:%#x\n",i++,
-					ha->addr[0], ha->addr[1], ha->addr[2],
-					ha->addr[3], ha->addr[4], ha->addr[5]);
-			crc32_val =
-				(bitrev32(~crc32_le(~0, ha->addr, 6)) >> 26);
-			uc_filter[crc32_val >> 5] |= (1 << (crc32_val & 0x1F));
+			if(ha != NULL){
+
+				DBGPR("uc addr[%d] = %#x:%#x:%#x:%#x:%#x:%#x\n",i++,
+						ha->addr[0], ha->addr[1], ha->addr[2],
+						ha->addr[3], ha->addr[4], ha->addr[5]);
+				crc32_val =
+					(bitrev32(~crc32_le(~0, ha->addr, 6)) >> 26);
+				uc_filter[crc32_val >> 5] |= (1 << (crc32_val & 0x1F));
+			}
 		}
 		
 
@@ -2225,12 +2235,16 @@ static int DWC_ETH_QOS_prepare_uc_list(struct net_device *net)
 				netdev_uc_count(net));
 
 		netdev_for_each_uc_addr(ha, net) {
-			DBGPR("uc addr[%d] = %x:%x:%x:%x:%x:%x\n", i,
-					ha->addr[0], ha->addr[1], ha->addr[2],
-					ha->addr[3], ha->addr[4], ha->addr[5]);
-			if (i < 30) /* MAC Address 0,1,2 are reserved so we have to update from 3 to 31 address i.e 29 address we can configure*/
-				update_mac_addr3_31_low_high_reg(i, ha->addr);
+			if(ha != NULL){
+
+				DBGPR("uc addr[%d] = %x:%x:%x:%x:%x:%x\n", i,
+						ha->addr[0], ha->addr[1], ha->addr[2],
+						ha->addr[3], ha->addr[4], ha->addr[5]);
+				if (i < 30) /* MAC Address 0,1,2 are reserved so we have to update from 3 to 31 address i.e 29 address we can configure*/
+					update_mac_addr3_31_low_high_reg(i, ha->addr);
+
 			i++;
+			}
 		}
 	}
 
