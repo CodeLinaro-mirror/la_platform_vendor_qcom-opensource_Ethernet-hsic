@@ -1921,9 +1921,9 @@ static void neutrino_get_drvinfo(struct net_device *net,
 	/* Inherit standard device info */
 	DBGPR("-->neutrino_get_drvinfo\n");
 	usbnet_get_drvinfo(net, info);
-	strcpy(info->driver, DEV_NAME);
-    strcpy(info->version, DRV_VERSION);
-    strcpy(info->fw_version, FW_VERSION);
+	strlcpy(info->driver, DEV_NAME, sizeof(info->driver));
+	strlcpy(info->version, DRV_VERSION, sizeof(info->version));
+	strlcpy(info->fw_version, FW_VERSION, sizeof(info->fw_version));
 	info->eedump_len = 0x3e;
 }
 
